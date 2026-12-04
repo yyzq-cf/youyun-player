@@ -121,7 +121,8 @@ def api_config():
     return jsonify({"name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "bg_image": get_setting("bg_image", ""),
-                    "bg_dim": int(get_setting("bg_dim", "45") or 45)})
+                    "bg_dim": int(get_setting("bg_dim", "45") or 45),
+                    "lrc_bar": get_setting("lrc_bar", "1") == "1"})
 
 
 @app.route("/api/playlist")
@@ -280,11 +281,14 @@ def admin_settings():
                 set_setting("bg_dim", str(max(0, min(85, int(data["bg_dim"])))))
             except (TypeError, ValueError):
                 pass
+        if "lrc_bar" in data:
+            set_setting("lrc_bar", "1" if data["lrc_bar"] else "0")
         return jsonify({"ok": True})
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "bg_image": get_setting("bg_image", ""),
-                    "bg_dim": int(get_setting("bg_dim", "45") or 45)})
+                    "bg_dim": int(get_setting("bg_dim", "45") or 45),
+                    "lrc_bar": get_setting("lrc_bar", "1") == "1"})
 
 
 @app.route("/api/admin/bg-upload", methods=["POST"])
