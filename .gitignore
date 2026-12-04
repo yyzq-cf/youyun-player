@@ -1,0 +1,5 @@
+data/app.db
+data/uploads/
+data/.secret
+__pycache__/
+*.pyc
