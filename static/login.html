@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>后台登录 · 有云转晴播放器</title>
+<style>
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1420;color:#e8eaf2;display:flex;align-items:center;justify-content:center;min-height:100vh}
+  form{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:32px;width:300px}
+  h1{font-size:19px;margin:0 0 4px}
+  p{color:#9aa3b8;font-size:13px;margin:0 0 18px}
+  input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:#fff;padding:11px 12px;font-size:14px;outline:none;margin-bottom:12px}
+  button{width:100%;background:#4da3ff;border:0;color:#fff;padding:11px;border-radius:9px;font-size:15px;cursor:pointer}
+  button:hover{background:#2f8bff}
+</style>
+</head>
+<body>
+<form method="post" action="/admin/login">
+  <h1>有云转晴播放器 · 后台</h1>
+  <p>输入后台密码登录（部署时通过环境变量 ADMIN_PASSWORD 设置）</p>
+  <input type="password" name="password" placeholder="后台密码" autofocus>
+  <button type="submit">登录</button>
+</form>
+</body>
+</html>
