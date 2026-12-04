@@ -31,7 +31,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      ADMIN_PASSWORD: "改成你的密码"
+      ADMIN_PASSWORD: "admin123"   # ⚠️ 示例密码，部署前务必改成你自己的密码
       SITE_NAME: "有云转晴播放器"
       TZ: Asia/Shanghai
     volumes:
@@ -45,11 +45,12 @@ services:
 ### 🐋 Docker Run
 
 ```bash
+# ⚠️ 示例密码 admin123，部署前务必改成你自己的密码
 docker run -d \
   -p 8080:8080 \
   -v ./data:/data \
   -e TZ=Asia/Shanghai \
-  -e ADMIN_PASSWORD=*** \
+  -e ADMIN_PASSWORD=admin123 \
   --restart=always \
   --name youyun-player \
   ywsj/youyun-player:latest

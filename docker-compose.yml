@@ -6,10 +6,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      ADMIN_PASSWORD: "改成你的密码"
+      ADMIN_PASSWORD: "admin123"   # ⚠️ 示例密码，部署前务必改成你自己的密码
       SITE_NAME: "有云转晴播放器"
       TZ: Asia/Shanghai
-    volumes:
-      - ./data:/data
     volumes:
       - ./data:/data   # 数据库 + 上传的歌曲都存在这里,不会丢
