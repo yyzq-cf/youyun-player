@@ -129,8 +129,8 @@
     curTheme = t;
     for (var k in t) el.style.setProperty(k, t[k]);
     bar.style.background = t["--yy-bg"];
-    bar.style.color = t["--yy-tx"];
-    tab.style.background = t["--yy-acc"];
+    bar.style.color = t["--yy-fg"];
+    tab.style.background = t["--yy-accent"];
   }
   applyTheme("dark");
   function applyPos(p) {

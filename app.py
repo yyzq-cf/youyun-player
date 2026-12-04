@@ -26,6 +26,15 @@ SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
 
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 
+@app.after_request
+def add_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    return response
+
+
+
 _secret_file = os.path.join(DATA_DIR, ".secret")
 if os.path.exists(_secret_file):
     app.secret_key = open(_secret_file).read().strip()

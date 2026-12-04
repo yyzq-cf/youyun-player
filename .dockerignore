@@ -1,0 +1,17 @@
+data/
+*.pyc
+__pycache__/
+.git/
+.github/
+tests/
+*.md
+.env
+node_modules
+*.tar.gz
+release.tar.gz
+docker-compose.yml
+LICENSE
+README.md
+scripts/
+docker-compose*
+*.bak
