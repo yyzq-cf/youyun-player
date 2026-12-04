@@ -46,8 +46,17 @@
     <h2>设置</h2>
     <div class="row">
       <div><label>播放器名字（显示在播放器左上角）</label><input type="text" id="siteName"></div>
+      <div><label>播放器主题</label>
+        <select id="themeSel" style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:#fff;padding:9px 11px;font-size:14px;outline:none">
+          <option value="dark">深蓝黑（默认）</option>
+          <option value="light">纯白浅色</option>
+          <option value="mint">薄荷绿</option>
+          <option value="grape">紫夜</option>
+        </select>
+      </div>
       <div style="flex:none;align-self:end"><button id="btnSetting">保存设置</button><span class="msg" id="msgSetting"></span></div>
     </div>
+    <div class="hint">主题保存后，前台播放器刷新页面即生效。</div>
     <div class="hint">嵌入代码（放到任意网页 &lt;/body&gt; 前）：<br>
     <code id="embedCode"></code></div>
   </div>
@@ -155,11 +164,13 @@ document.getElementById('btnImport').onclick = function(){
 };
 document.getElementById('btnSetting').onclick = function(){
   fetch('/api/admin/settings', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({site_name: document.getElementById('siteName').value})})
+    body: JSON.stringify({site_name: document.getElementById('siteName').value,
+                          theme: document.getElementById('themeSel').value})})
   .then(function(){ var m=document.getElementById('msgSetting'); m.textContent='已保存'; setTimeout(function(){m.textContent='';},2500); });
 };
 fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){
   document.getElementById('siteName').value = j.site_name || '';
+  if(j.theme) document.getElementById('themeSel').value = j.theme;
 });
 document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
 load();
