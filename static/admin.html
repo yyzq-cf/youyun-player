@@ -54,6 +54,14 @@
           <option value="grape">紫夜</option>
         </select>
       </div>
+      <div><label>播放器位置</label>
+        <select id="posSel" style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:#fff;padding:9px 11px;font-size:14px;outline:none">
+          <option value="bl">左下角（默认）</option>
+          <option value="br">右下角</option>
+          <option value="tl">左上角</option>
+          <option value="tr">右上角</option>
+        </select>
+      </div>
       <div style="flex:none;align-self:end"><button id="btnSetting">保存设置</button><span class="msg" id="msgSetting"></span></div>
     </div>
     <div class="hint">主题保存后，前台播放器刷新页面即生效。</div>
@@ -183,6 +191,7 @@ document.getElementById('btnSetting').onclick = function(){
   fetch('/api/admin/settings', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({site_name: document.getElementById('siteName').value,
                           theme: document.getElementById('themeSel').value,
+                          position: document.getElementById('posSel').value,
                           bg_image: document.getElementById('bgImage').value.trim(),
                           bg_dim: parseInt(document.getElementById('bgDim').value),
                           lrc_bar: document.getElementById('lrcBar').checked)})})
@@ -205,6 +214,7 @@ document.getElementById('btnBgUpload').onclick = function(){
 fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){
   document.getElementById('siteName').value = j.site_name || '';
   if(j.theme) document.getElementById('themeSel').value = j.theme;
+  if(j.position) document.getElementById('posSel').value = j.position;
   document.getElementById('bgImage').value = j.bg_image || '';
   if(j.bg_dim !== undefined){ document.getElementById('bgDim').value = j.bg_dim; document.getElementById('bgDimVal').textContent = j.bg_dim; }
   if(j.lrc_bar !== undefined) document.getElementById('lrcBar').checked = !!j.lrc_bar;
