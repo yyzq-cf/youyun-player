@@ -83,6 +83,10 @@
       <input type="text" name="url" placeholder="https://…/xxx.mp3">
       <label>或上传音频文件（mp3 / flac / m4a / ogg / wav）</label>
       <input type="file" name="audio_file" accept="audio/*">
+      <label>封面图（专辑图/歌手图，播放这首歌时显示在播放器左上角；填地址或上传图片）</label>
+      <input type="text" name="cover" placeholder="https://…/cover.jpg（可留空）">
+      <label>或上传封面图</label>
+      <input type="file" name="cover_file" accept="image/*">
       <label>歌词 LRC（粘贴文本，或在下面上传 .lrc 文件）</label>
       <textarea name="lrc" placeholder="[00:12.00]第一句歌词&#10;[00:16.50]第二句歌词"></textarea>
       <label>或上传歌词文件</label>
@@ -121,7 +125,8 @@ function render(filter){
   var tb = document.getElementById('tbody'), h = '';
   songs.forEach(function(s, i){
     if(filter && (s.title+' '+s.artist).toLowerCase().indexOf(filter.toLowerCase())<0) return;
-    h += '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.title)+'</b> <span style="color:#9aa3b8">'+esc(s.artist)+'</span><div style="color:#68718a;font-size:12px;word-break:break-all">'+esc(s.url)+'</div></td>'
+    var thumb = s.cover ? '<img src="'+esc(s.cover)+'" style="width:30px;height:30px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px">' : '';
+    h += '<tr><td>'+(i+1)+'</td><td>'+thumb+'<b>'+esc(s.title)+'</b> <span style="color:#9aa3b8">'+esc(s.artist)+'</span><div style="color:#68718a;font-size:12px;word-break:break-all">'+esc(s.url)+'</div></td>'
       + '<td>'+esc(s.album)+'</td><td>'+(s.lrc ? '有' : '—')+'</td>'
       + '<td class="ops"><button class="ghost sm" onclick="move('+s.id+',-1)">↑</button> '
       + '<button class="ghost sm" onclick="move('+s.id+',1)">↓</button> '
@@ -148,9 +153,10 @@ function editSong(id){
   var artist = prompt('歌手', s.artist); if(artist === null) return;
   var album = prompt('专辑', s.album); if(album === null) return;
   var url = prompt('歌曲地址', s.url); if(url === null) return;
+  var cover = prompt('封面图地址（可留空）', s.cover || ''); if(cover === null) return;
   var lrc = prompt('歌词 LRC（可留空）', s.lrc || ''); if(lrc === null) return;
   fetch('/api/admin/songs/'+id, {method:'PUT', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({title:title, artist:artist, album:album, url:url, lrc:lrc})}).then(load);
+    body: JSON.stringify({title:title, artist:artist, album:album, url:url, cover:cover, lrc:lrc})}).then(load);
 }
 document.getElementById('addForm').onsubmit = function(e){
   e.preventDefault();
