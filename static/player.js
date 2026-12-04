@@ -78,7 +78,7 @@
   el.innerHTML = `
     <div class="bgimg" id="yy-bg"></div>
     <div class="hd"><b id="yy-name">音乐播放器</b><span class="sp"></span>
-      <button id="yy-panel">☰ 歌单</button></div>
+      <button id="yy-panel">☰ 歌单</button><button id="yy-hide" title="隐藏播放器">—</button></div>
     <div class="main">
       <div class="cov" id="yy-cov"><img id="yy-cover" alt=""><svg id="yy-note" viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
       <div class="inf">
@@ -114,6 +114,14 @@
     + "border-top:1px solid rgba(128,128,128,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
   document.body.appendChild(bar);
   var barOn = true, barCur = -2;
+  var tab = document.createElement("div");
+  tab.id = "yy-tab";
+  tab.title = "显示播放器";
+  tab.innerHTML = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
+  tab.style.cssText = "position:fixed;z-index:99999;width:40px;height:40px;border-radius:12px;background:#3b82f6;"
+    + "display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35)";
+  document.body.appendChild(tab);
+  var curPos = "bl";
 
   var curTheme = THEMES.dark;
   function applyTheme(name) {
@@ -122,14 +130,17 @@
     for (var k in t) el.style.setProperty(k, t[k]);
     bar.style.background = t["--yy-bg"];
     bar.style.color = t["--yy-tx"];
+    tab.style.background = t["--yy-acc"];
   }
   applyTheme("dark");
   function applyPos(p) {
+    curPos = p;
     el.style.left = "auto"; el.style.right = "auto"; el.style.top = "auto"; el.style.bottom = "auto";
-    if (p === "br") { el.style.right = "14px"; el.style.bottom = "14px"; }
-    else if (p === "tl") { el.style.left = "14px"; el.style.top = "14px"; }
-    else if (p === "tr") { el.style.right = "14px"; el.style.top = "14px"; }
-    else { el.style.left = "14px"; el.style.bottom = "14px"; }
+    tab.style.left = "auto"; tab.style.right = "auto"; tab.style.top = "auto"; tab.style.bottom = "auto";
+    if (p === "br") { el.style.right = "14px"; el.style.bottom = "14px"; tab.style.right = "14px"; tab.style.bottom = "14px"; }
+    else if (p === "tl") { el.style.left = "14px"; el.style.top = "14px"; tab.style.left = "14px"; tab.style.top = "14px"; }
+    else if (p === "tr") { el.style.right = "14px"; el.style.top = "14px"; tab.style.right = "14px"; tab.style.top = "14px"; }
+    else { el.style.left = "14px"; el.style.bottom = "14px"; tab.style.left = "14px"; tab.style.bottom = "14px"; }
   }
   function applyBg(url, dim) {
     var bg = document.getElementById("yy-bg");
@@ -214,6 +225,8 @@
     this.title = "播放模式:" + ["顺序", "随机", "单曲循环"][mode];
   };
   $("yy-panel").onclick = function () { el.classList.toggle("open"); };
+  $("yy-hide").onclick = function () { el.style.display = "none"; tab.style.display = "flex"; };
+  tab.onclick = function () { tab.style.display = "none"; el.style.display = ""; };
   $("yy-tab-list").onclick = function () { $("yy-tab-list").classList.add("act"); $("yy-tab-lrc").classList.remove("act"); $("yy-pane-list").style.display = ""; $("yy-lrc").style.display = "none"; };
   $("yy-tab-lrc").onclick = function () { $("yy-tab-lrc").classList.add("act"); $("yy-tab-list").classList.remove("act"); $("yy-pane-list").style.display = "none"; $("yy-lrc").style.display = ""; };
   $("yy-q").oninput = function () { buildList(this.value); };
