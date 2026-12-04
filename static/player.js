@@ -152,6 +152,18 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var au = $("yy-au"), SONGS = [], idx = -1, mode = 0, lrcLines = [];
+  var autoWanted = false, songsReady = false;
+  function attemptAuto() {
+    if (!autoWanted || !songsReady || !SONGS.length) return;
+    if (idx < 0) play(0);
+    var p = au.play(); if (p && p.catch) p.catch(function () {});
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      if (autoWanted && au.paused && SONGS.length) attemptAuto();
+    });
+  });
+  au.addEventListener("play", function () { autoWanted = false; });
   au.volume = 0.8;
 
   function fmt(s) { if (!isFinite(s)) s = 0; s = Math.floor(s); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
@@ -258,10 +270,12 @@
     if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
     if (c.position) applyPos(c.position);
+    if (c.autoplay) { autoWanted = true; attemptAuto(); }
   }).catch(function () {});
   fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
     SONGS = list || [];
     $("yy-tab-list").textContent = "歌单(" + SONGS.length + ")";
     buildList("");
+    songsReady = true; attemptAuto();
   }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });
 })();
