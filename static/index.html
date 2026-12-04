@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>有云转晴播放器 · 演示首页</title>
+<style>
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1420;color:#e8eaf2;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto;padding:64px 24px 160px}
+  h1{font-size:30px;margin:0 0 10px}
+  p{color:#9aa3b8;line-height:1.8}
+  code{background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;font-size:13px;color:#ffd479}
+  .card{margin-top:28px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px 22px}
+  .card h2{font-size:17px;margin:0 0 10px}
+  pre{background:#0a0d14;border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;color:#a8e6a1}
+  a{color:#4da3ff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>有云转晴播放器</h1>
+  <p>这是一个可以自己部署的网页音乐播放器。左下角就是播放器本体——它不是写死在这个页面里的，而是通过一行脚本嵌入进来的，你自己的任何网页都能这样嵌。</p>
+
+  <div class="card">
+    <h2>嵌入到你的网页</h2>
+    <p>把下面这行加到任意网页的 <code>&lt;/body&gt;</code> 前即可（地址换成你部署的域名）：</p>
+    <pre>&lt;script src="http://你的服务器:8080/player.js"&gt;&lt;/script&gt;</pre>
+  </div>
+
+  <div class="card">
+    <h2>管理歌单</h2>
+    <p>打开 <a href="/admin">/admin</a> 登录后台，可以添加、编辑、删除、排序歌曲，歌曲可以填远程地址（比如 AList 直链），也可以直接上传 mp3 和歌词文件。</p>
+  </div>
+</div>
+<script src="/player.js"></script>
+</body>
+</html>
