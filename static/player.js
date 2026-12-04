@@ -28,9 +28,11 @@
 #yy-player .hd button{background:none;border:0;color:var(--yy-sub);cursor:pointer;font-size:13px;padding:2px 4px}
 #yy-player .hd button:hover{color:var(--yy-fg)}
 #yy-player .main{display:flex;gap:12px;padding:12px}
-#yy-player .cov{width:64px;height:64px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--yy-cov1),var(--yy-cov2));display:flex;align-items:center;justify-content:center}
+#yy-player .cov{width:64px;height:64px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--yy-cov1),var(--yy-cov2));display:flex;align-items:center;justify-content:center;overflow:hidden}
 #yy-player .cov svg{width:30px;height:30px;fill:rgba(255,255,255,.88)}
+#yy-player .cov img{width:100%;height:100%;object-fit:cover;display:none;border-radius:50%}
 #yy-player .cov.spin svg{animation:yyrot 6s linear infinite}
+#yy-player .cov.spin img{animation:yyrot 9s linear infinite}
 @keyframes yyrot{to{transform:rotate(360deg)}}
 #yy-player .inf{flex:1;min-width:0}
 #yy-player .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -78,7 +80,7 @@
     <div class="hd"><b id="yy-name">音乐播放器</b><span class="sp"></span>
       <button id="yy-panel">☰ 歌单</button></div>
     <div class="main">
-      <div class="cov" id="yy-cov"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+      <div class="cov" id="yy-cov"><img id="yy-cover" alt=""><svg id="yy-note" viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
       <div class="inf">
         <div class="tt" id="yy-tt">未播放</div>
         <div class="ar" id="yy-ar">点开歌单,选一首试试</div>
@@ -155,6 +157,13 @@
     idx = i; var s = SONGS[i];
     au.src = s.url.indexOf("http") === 0 ? s.url : BASE + s.url;
     au.play();
+    var cov = $("yy-cover"), note = $("yy-note");
+    if (s.cover) {
+      cov.src = s.cover.indexOf("http") === 0 ? s.cover : BASE + s.cover;
+      cov.style.display = "block"; note.style.display = "none";
+    } else {
+      cov.style.display = "none"; note.style.display = "";
+    }
     $("yy-tt").textContent = s.title;
     $("yy-ar").textContent = s.artist + (s.album ? " · " + s.album : "");
     lrcLines = parseLrc(s.lrc); renderLrc(); buildList($("yy-q").value);
