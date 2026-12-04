@@ -20,6 +20,8 @@
  background:var(--yy-bg);color:var(--yy-fg);border-radius:14px;box-shadow:var(--yy-shadow);
  backdrop-filter:blur(10px);overflow:hidden;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
 #yy-player *{box-sizing:border-box;margin:0;padding:0}
+#yy-player .bgimg{position:absolute;inset:0;background-size:cover;background-position:center;z-index:0;display:none}
+#yy-player .hd,#yy-player .main,#yy-player .ctl,#yy-player .panel{position:relative;z-index:1}
 #yy-player .hd{display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--yy-hover);font-size:12px;color:var(--yy-sub)}
 #yy-player .hd b{color:var(--yy-fg);font-size:12.5px}
 #yy-player .hd .sp{flex:1}
@@ -72,6 +74,7 @@
   var el = document.createElement("div");
   el.id = "yy-player";
   el.innerHTML = `
+    <div class="bgimg" id="yy-bg"></div>
     <div class="hd"><b id="yy-name">音乐播放器</b><span class="sp"></span>
       <button id="yy-panel">☰ 歌单</button></div>
     <div class="main">
@@ -107,6 +110,13 @@
     for (var k in t) el.style.setProperty(k, t[k]);
   }
   applyTheme("dark");
+  function applyBg(url, dim) {
+    var bg = document.getElementById("yy-bg");
+    if (!url) { bg.style.display = "none"; return; }
+    bg.style.backgroundImage = "url(" + (url.indexOf("http") === 0 ? url : BASE + url) + ")";
+    bg.style.opacity = String(1 - (dim || 0) / 100);
+    bg.style.display = "block";
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   var au = $("yy-au"), SONGS = [], idx = -1, mode = 0, lrcLines = [];
@@ -193,6 +203,7 @@
   fetch(BASE + "/api/config").then(function (r) { return r.json(); }).then(function (c) {
     if (c.name) $("yy-name").textContent = c.name;
     if (c.theme) applyTheme(c.theme);
+    if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
   }).catch(function () {});
   fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
     SONGS = list || [];
