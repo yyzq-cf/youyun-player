@@ -115,7 +115,9 @@ THEMES = ("dark", "light", "mint", "grape")
 @app.route("/api/config")
 def api_config():
     return jsonify({"name": get_setting("site_name", SITE_NAME),
-                    "theme": get_setting("theme", "dark")})
+                    "theme": get_setting("theme", "dark"),
+                    "bg_image": get_setting("bg_image", ""),
+                    "bg_dim": int(get_setting("bg_dim", "45") or 45)})
 
 
 @app.route("/api/playlist")
@@ -258,9 +260,34 @@ def admin_settings():
             set_setting("site_name", str(data["site_name"])[:40])
         if "theme" in data and data["theme"] in THEMES:
             set_setting("theme", data["theme"])
+        if "bg_image" in data:
+            set_setting("bg_image", str(data["bg_image"])[:500])
+        if "bg_dim" in data:
+            try:
+                set_setting("bg_dim", str(max(0, min(85, int(data["bg_dim"])))))
+            except (TypeError, ValueError):
+                pass
         return jsonify({"ok": True})
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
-                    "theme": get_setting("theme", "dark")})
+                    "theme": get_setting("theme", "dark"),
+                    "bg_image": get_setting("bg_image", ""),
+                    "bg_dim": int(get_setting("bg_dim", "45") or 45)})
+
+
+@app.route("/api/admin/bg-upload", methods=["POST"])
+@login_required
+def admin_bg_upload():
+    f = request.files.get("bg_file")
+    if not f or not f.filename:
+        return jsonify({"error": "没有文件"}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        return jsonify({"error": "只支持 jpg/png/webp/gif 图片"}), 400
+    name = "bg-" + secrets.token_hex(6) + ext
+    f.save(os.path.join(UPLOAD_DIR, name))
+    path = "/uploads/" + name
+    set_setting("bg_image", path)
+    return jsonify({"bg_image": path})
 
 
 @app.route("/api/admin/import", methods=["POST"])
