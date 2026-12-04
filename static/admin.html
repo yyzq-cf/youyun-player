@@ -57,6 +57,16 @@
       <div style="flex:none;align-self:end"><button id="btnSetting">保存设置</button><span class="msg" id="msgSetting"></span></div>
     </div>
     <div class="hint">主题保存后，前台播放器刷新页面即生效。</div>
+    <label>播放器背景图（填图片地址，或在下面上传一张自己的图片）</label>
+    <input type="text" id="bgImage" placeholder="https://…/bg.jpg（留空 = 无背景图）">
+    <div class="row" style="margin-top:10px;align-items:end">
+      <div><label>上传背景图（jpg / png / webp / gif）</label><input type="file" id="bgFile" accept="image/*"></div>
+      <div style="flex:none"><button id="btnBgUpload" class="ghost" type="button">上传并应用</button></div>
+      <div><label>背景遮罩浓度 <span id="bgDimVal">45</span>%（越高图越淡、字越清楚）</label>
+        <input type="range" id="bgDim" min="0" max="85" value="45" style="width:100%"></div>
+      <div style="flex:none"><button id="btnBgClear" class="ghost" type="button">清除背景图</button><span class="msg" id="msgBg"></span></div>
+    </div>
+    <div class="hint">背景图相关改动也要点上面的「保存设置」才生效（上传除外，上传完自动应用地址，仍需点保存确认浓度）。</div>
     <div class="hint">嵌入代码（放到任意网页 &lt;/body&gt; 前）：<br>
     <code id="embedCode"></code></div>
   </div>
@@ -165,12 +175,30 @@ document.getElementById('btnImport').onclick = function(){
 document.getElementById('btnSetting').onclick = function(){
   fetch('/api/admin/settings', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({site_name: document.getElementById('siteName').value,
-                          theme: document.getElementById('themeSel').value})})
+                          theme: document.getElementById('themeSel').value,
+                          bg_image: document.getElementById('bgImage').value.trim(),
+                          bg_dim: parseInt(document.getElementById('bgDim').value)})})
   .then(function(){ var m=document.getElementById('msgSetting'); m.textContent='已保存'; setTimeout(function(){m.textContent='';},2500); });
+};
+document.getElementById('bgDim').oninput = function(){ document.getElementById('bgDimVal').textContent = this.value; };
+document.getElementById('btnBgClear').onclick = function(){ document.getElementById('bgImage').value=''; };
+document.getElementById('btnBgUpload').onclick = function(){
+  var f = document.getElementById('bgFile').files[0];
+  var m = document.getElementById('msgBg');
+  if(!f){ m.textContent = '先选一张图片'; return; }
+  var fd = new FormData(); fd.append('bg_file', f);
+  fetch('/api/admin/bg-upload', {method:'POST', body: fd}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+  .then(function(res){
+    if(res.ok){ document.getElementById('bgImage').value = res.j.bg_image; m.textContent = '已上传，点保存设置生效'; }
+    else m.textContent = '失败：' + (res.j.error || '未知错误');
+    setTimeout(function(){ m.textContent=''; }, 3500);
+  });
 };
 fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){
   document.getElementById('siteName').value = j.site_name || '';
   if(j.theme) document.getElementById('themeSel').value = j.theme;
+  document.getElementById('bgImage').value = j.bg_image || '';
+  if(j.bg_dim !== undefined){ document.getElementById('bgDim').value = j.bg_dim; document.getElementById('bgDimVal').textContent = j.bg_dim; }
 });
 document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
 load();
