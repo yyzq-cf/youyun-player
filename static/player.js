@@ -1,62 +1,70 @@
 /* 有云转晴播放器 · 嵌入脚本
  * 用法: <script src="http://你的服务器/player.js"></script>
  * 播放器会悬浮在页面左下角,歌单从同源 /api/playlist 读取。
+ * 主题在后台「设置」里切换:dark 深蓝黑 / light 纯白浅色 / mint 薄荷绿 / grape 紫夜。
  */
 (function () {
   var script = document.currentScript;
   var BASE = script ? script.src.replace(/\/player\.js.*$/, "") : "";
   if (document.getElementById("yy-player")) return;
 
+  var THEMES = {
+    dark:  {"--yy-bg":"rgba(18,20,28,.93)","--yy-fg":"#e8eaf2","--yy-sub":"#9aa3b8","--yy-dim":"#68718a","--yy-line":"rgba(255,255,255,.08)","--yy-hover":"rgba(255,255,255,.06)","--yy-field":"rgba(255,255,255,.07)","--yy-field-border":"rgba(255,255,255,.12)","--yy-accent":"#4da3ff","--yy-accent-hover":"#2f8bff","--yy-cov1":"#3b4a6b","--yy-cov2":"#7a4a8c","--yy-shadow":"0 12px 40px rgba(0,0,0,.45)"},
+    light: {"--yy-bg":"rgba(255,255,255,.95)","--yy-fg":"#1c2333","--yy-sub":"#5b6578","--yy-dim":"#98a0b3","--yy-line":"rgba(0,0,0,.08)","--yy-hover":"rgba(0,0,0,.05)","--yy-field":"rgba(0,0,0,.04)","--yy-field-border":"rgba(0,0,0,.12)","--yy-accent":"#2f8bff","--yy-accent-hover":"#1c74e0","--yy-cov1":"#7fb2f0","--yy-cov2":"#c39bd8","--yy-shadow":"0 12px 40px rgba(30,40,60,.22)"},
+    mint:  {"--yy-bg":"rgba(233,247,241,.96)","--yy-fg":"#0c2b27","--yy-sub":"#3f6f68","--yy-dim":"#7fa8a1","--yy-line":"rgba(13,148,136,.18)","--yy-hover":"rgba(13,148,136,.09)","--yy-field":"rgba(255,255,255,.65)","--yy-field-border":"rgba(13,148,136,.28)","--yy-accent":"#0d9488","--yy-accent-hover":"#0b7a6e","--yy-cov1":"#2dd4bf","--yy-cov2":"#0d9488","--yy-shadow":"0 12px 40px rgba(12,60,54,.25)"},
+    grape: {"--yy-bg":"rgba(26,18,40,.94)","--yy-fg":"#efe9fa","--yy-sub":"#b3a6d6","--yy-dim":"#7d6fa3","--yy-line":"rgba(255,255,255,.09)","--yy-hover":"rgba(255,255,255,.06)","--yy-field":"rgba(255,255,255,.07)","--yy-field-border":"rgba(255,255,255,.14)","--yy-accent":"#a06bff","--yy-accent-hover":"#8b4dff","--yy-cov1":"#5b3a8c","--yy-cov2":"#a04a8c","--yy-shadow":"0 12px 40px rgba(10,0,30,.5)"}
+  };
+
   var css = `
 #yy-player{position:fixed;left:14px;bottom:14px;z-index:99999;width:330px;max-width:calc(100vw - 28px);
- background:rgba(18,20,28,.93);color:#e8eaf2;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);
+ background:var(--yy-bg);color:var(--yy-fg);border-radius:14px;box-shadow:var(--yy-shadow);
  backdrop-filter:blur(10px);overflow:hidden;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
 #yy-player *{box-sizing:border-box;margin:0;padding:0}
-#yy-player .hd{display:flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(255,255,255,.05);font-size:12px;color:#9aa3b8}
-#yy-player .hd b{color:#fff;font-size:12.5px}
+#yy-player .hd{display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--yy-hover);font-size:12px;color:var(--yy-sub)}
+#yy-player .hd b{color:var(--yy-fg);font-size:12.5px}
 #yy-player .hd .sp{flex:1}
-#yy-player .hd button{background:none;border:0;color:#9aa3b8;cursor:pointer;font-size:13px;padding:2px 4px}
-#yy-player .hd button:hover{color:#fff}
+#yy-player .hd button{background:none;border:0;color:var(--yy-sub);cursor:pointer;font-size:13px;padding:2px 4px}
+#yy-player .hd button:hover{color:var(--yy-fg)}
 #yy-player .main{display:flex;gap:12px;padding:12px}
-#yy-player .cov{width:64px;height:64px;border-radius:10px;flex:none;background:linear-gradient(135deg,#3b4a6b,#7a4a8c);display:flex;align-items:center;justify-content:center}
-#yy-player .cov svg{width:30px;height:30px;fill:rgba(255,255,255,.85)}
+#yy-player .cov{width:64px;height:64px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--yy-cov1),var(--yy-cov2));display:flex;align-items:center;justify-content:center}
+#yy-player .cov svg{width:30px;height:30px;fill:rgba(255,255,255,.88)}
 #yy-player .cov.spin svg{animation:yyrot 6s linear infinite}
 @keyframes yyrot{to{transform:rotate(360deg)}}
 #yy-player .inf{flex:1;min-width:0}
 #yy-player .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#yy-player .ar{color:#9aa3b8;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-#yy-player .prog{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:#9aa3b8}
-#yy-player input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:rgba(255,255,255,.18);outline:none;cursor:pointer}
-#yy-player input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#4da3ff;cursor:pointer}
+#yy-player .ar{color:var(--yy-sub);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+#yy-player .prog{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--yy-sub)}
+#yy-player input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:var(--yy-line);outline:none;cursor:pointer}
+#yy-player input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--yy-accent);cursor:pointer}
 #yy-player .seek{flex:1}
 #yy-player .ctl{display:flex;align-items:center;gap:4px;padding:0 12px 12px}
-#yy-player .ctl button{background:none;border:0;color:#dfe4f2;cursor:pointer;padding:6px;border-radius:8px;display:flex}
-#yy-player .ctl button:hover{background:rgba(255,255,255,.08)}
+#yy-player .ctl button{background:none;border:0;color:var(--yy-fg);cursor:pointer;padding:6px;border-radius:8px;display:flex}
+#yy-player .ctl button:hover{background:var(--yy-hover)}
 #yy-player .ctl button svg{width:20px;height:20px;fill:currentColor}
-#yy-player .ctl .play{background:#4da3ff;color:#fff;border-radius:50%;padding:9px}
-#yy-player .ctl .play:hover{background:#2f8bff}
+#yy-player .ctl .play{background:var(--yy-accent);color:#fff;border-radius:50%;padding:9px}
+#yy-player .ctl .play:hover{background:var(--yy-accent-hover)}
 #yy-player .ctl .play svg{width:22px;height:22px}
-#yy-player .ctl .on{color:#4da3ff}
+#yy-player .ctl .on{color:var(--yy-accent)}
 #yy-player .vol{width:74px}
 #yy-player .panel{max-height:0;overflow:hidden;transition:max-height .3s ease}
 #yy-player.open .panel{max-height:330px;display:flex;flex-direction:column}
 #yy-player .tabs{display:flex;gap:4px;padding:8px 12px 0}
-#yy-player .tabs button{flex:1;background:rgba(255,255,255,.06);border:0;color:#9aa3b8;padding:6px 0;border-radius:8px;cursor:pointer;font-size:13px}
-#yy-player .tabs button.act{background:#4da3ff;color:#fff}
+#yy-player .tabs button{flex:1;background:var(--yy-hover);border:0;color:var(--yy-sub);padding:6px 0;border-radius:8px;cursor:pointer;font-size:13px}
+#yy-player .tabs button.act{background:var(--yy-accent);color:#fff}
 #yy-player .srch{margin:8px 12px 4px}
-#yy-player .srch input{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#fff;padding:7px 10px;font-size:13px;outline:none}
+#yy-player .srch input{width:100%;background:var(--yy-field);border:1px solid var(--yy-field-border);border-radius:8px;color:var(--yy-fg);padding:7px 10px;font-size:13px;outline:none}
 #yy-player .list{overflow-y:auto;padding:4px 6px 10px;max-height:238px}
 #yy-player .it{display:flex;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;align-items:baseline}
-#yy-player .it:hover{background:rgba(255,255,255,.06)}
-#yy-player .it .no{color:#68718a;font-size:12px;width:28px;flex:none;text-align:right}
+#yy-player .it:hover{background:var(--yy-hover)}
+#yy-player .it .no{color:var(--yy-dim);font-size:12px;width:28px;flex:none;text-align:right}
 #yy-player .it .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#yy-player .it .nm small{color:#9aa3b8}
-#yy-player .it.cur{background:rgba(77,163,255,.14)}
-#yy-player .it.cur .nm{color:#4da3ff}
+#yy-player .it .nm small{color:var(--yy-sub)}
+#yy-player .it.cur{background:var(--yy-hover)}
+#yy-player .it.cur .nm{color:var(--yy-accent)}
 #yy-player .lrc{overflow-y:auto;padding:12px 16px 16px;text-align:center;max-height:262px}
-#yy-player .lrc div{padding:4px 0;color:#8b93a7;font-size:13.5px;line-height:1.5;cursor:pointer}
-#yy-player .lrc div.act{color:#fff;font-weight:600;font-size:15px}
-#yy-player .lrc .none{color:#68718a;cursor:default}`;
+#yy-player .lrc div{padding:4px 0;color:var(--yy-sub);font-size:13.5px;line-height:1.5;cursor:pointer}
+#yy-player .lrc div.act{color:var(--yy-fg);font-weight:600;font-size:15px}
+#yy-player .lrc .none{color:var(--yy-dim);cursor:default}`;
   var st = document.createElement("style");
   st.textContent = css;
   document.head.appendChild(st);
@@ -80,7 +88,7 @@
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <span style="flex:1"></span>
-      <span style="font-size:11px;color:#9aa3b8">音量</span>
+      <span style="font-size:11px;color:var(--yy-sub)">音量</span>
       <input class="vol" id="yy-vol" type="range" min="0" max="100" value="80">
     </div>
     <div class="panel">
@@ -94,23 +102,29 @@
     <audio id="yy-au" preload="metadata"></audio>`;
   document.body.appendChild(el);
 
+  function applyTheme(name) {
+    var t = THEMES[name] || THEMES.dark;
+    for (var k in t) el.style.setProperty(k, t[k]);
+  }
+  applyTheme("dark");
+
   var $ = function (id) { return document.getElementById(id); };
   var au = $("yy-au"), SONGS = [], idx = -1, mode = 0, lrcLines = [];
   au.volume = 0.8;
 
   function fmt(s) { if (!isFinite(s)) s = 0; s = Math.floor(s); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
   function buildList(filter) {
     var h = "";
     SONGS.forEach(function (s, i) {
       if (filter && (s.title + " " + s.artist).toLowerCase().indexOf(filter.toLowerCase()) < 0) return;
       h += '<div class="it' + (i === idx ? " cur" : "") + '" data-i="' + i + '"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(s.title) + " <small>— " + esc(s.artist) + "</small></span></div>";
     });
-    $("yy-list").innerHTML = h || '<div style="padding:14px;color:#68718a;text-align:center">歌单是空的</div>';
+    $("yy-list").innerHTML = h || '<div style="padding:14px;color:var(--yy-dim);text-align:center">歌单是空的</div>';
     Array.prototype.forEach.call(el.querySelectorAll(".it"), function (it) {
       it.onclick = function () { play(parseInt(it.getAttribute("data-i"))); };
     });
   }
-  function esc(s) { var d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
   function parseLrc(text) {
     var out = [];
     (text || "").split("\n").forEach(function (line) {
@@ -178,6 +192,7 @@
 
   fetch(BASE + "/api/config").then(function (r) { return r.json(); }).then(function (c) {
     if (c.name) $("yy-name").textContent = c.name;
+    if (c.theme) applyTheme(c.theme);
   }).catch(function () {});
   fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
     SONGS = list || [];
