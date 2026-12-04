@@ -109,9 +109,13 @@ def player_js():
                                mimetype="application/javascript")
 
 
+THEMES = ("dark", "light", "mint", "grape")
+
+
 @app.route("/api/config")
 def api_config():
-    return jsonify({"name": get_setting("site_name", SITE_NAME)})
+    return jsonify({"name": get_setting("site_name", SITE_NAME),
+                    "theme": get_setting("theme", "dark")})
 
 
 @app.route("/api/playlist")
@@ -252,8 +256,11 @@ def admin_settings():
         data = request.get_json(force=True)
         if "site_name" in data:
             set_setting("site_name", str(data["site_name"])[:40])
+        if "theme" in data and data["theme"] in THEMES:
+            set_setting("theme", data["theme"])
         return jsonify({"ok": True})
-    return jsonify({"site_name": get_setting("site_name", SITE_NAME)})
+    return jsonify({"site_name": get_setting("site_name", SITE_NAME),
+                    "theme": get_setting("theme", "dark")})
 
 
 @app.route("/api/admin/import", methods=["POST"])
