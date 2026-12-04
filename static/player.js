@@ -124,6 +124,13 @@
     bar.style.color = t["--yy-tx"];
   }
   applyTheme("dark");
+  function applyPos(p) {
+    el.style.left = "auto"; el.style.right = "auto"; el.style.top = "auto"; el.style.bottom = "auto";
+    if (p === "br") { el.style.right = "14px"; el.style.bottom = "14px"; }
+    else if (p === "tl") { el.style.left = "14px"; el.style.top = "14px"; }
+    else if (p === "tr") { el.style.right = "14px"; el.style.top = "14px"; }
+    else { el.style.left = "14px"; el.style.bottom = "14px"; }
+  }
   function applyBg(url, dim) {
     var bg = document.getElementById("yy-bg");
     if (!url) { bg.style.display = "none"; return; }
@@ -237,6 +244,7 @@
     if (c.theme) applyTheme(c.theme);
     if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
+    if (c.position) applyPos(c.position);
   }).catch(function () {});
   fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
     SONGS = list || [];
