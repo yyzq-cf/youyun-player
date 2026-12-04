@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>后台管理 · 有云转晴播放器</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1420;color:#e8eaf2}
+  header{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid rgba(255,255,255,.08)}
+  header h1{font-size:18px;margin:0}
+  header .sp{flex:1}
+  a{color:#4da3ff;text-decoration:none;font-size:14px}
+  .wrap{max-width:960px;margin:0 auto;padding:22px 20px 60px}
+  .card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px;margin-bottom:20px}
+  .card h2{font-size:16px;margin:0 0 14px}
+  label{display:block;font-size:13px;color:#9aa3b8;margin:10px 0 5px}
+  input[type=text],textarea{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:#fff;padding:9px 11px;font-size:14px;outline:none}
+  textarea{height:110px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+  .row{display:flex;gap:12px}.row>div{flex:1}
+  button{background:#4da3ff;border:0;color:#fff;padding:9px 18px;border-radius:9px;font-size:14px;cursor:pointer}
+  button:hover{background:#2f8bff}
+  button.ghost{background:rgba(255,255,255,.08);color:#dfe4f2}
+  button.danger{background:rgba(255,80,80,.16);color:#ff8080}
+  button.sm{padding:4px 10px;font-size:12.5px;border-radius:7px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;vertical-align:top}
+  th{color:#9aa3b8;font-weight:500;font-size:12.5px}
+  td.ops{white-space:nowrap}
+  .msg{font-size:13px;color:#7ee2a0;margin-left:10px}
+  .hint{font-size:12.5px;color:#68718a;margin-top:6px;line-height:1.6}
+  input[type=file]{color:#9aa3b8;font-size:13px}
+  .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+  .toolbar input{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>有云转晴播放器 · 后台</h1><span class="sp"></span>
+  <a href="/" target="_blank">打开前台</a>
+  <a href="/admin/logout">退出登录</a>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>设置</h2>
+    <div class="row">
+      <div><label>播放器名字（显示在播放器左上角）</label><input type="text" id="siteName"></div>
+      <div style="flex:none;align-self:end"><button id="btnSetting">保存设置</button><span class="msg" id="msgSetting"></span></div>
+    </div>
+    <div class="hint">嵌入代码（放到任意网页 &lt;/body&gt; 前）：<br>
+    <code id="embedCode"></code></div>
+  </div>
+
+  <div class="card">
+    <h2>添加歌曲</h2>
+    <form id="addForm">
+      <div class="row">
+        <div><label>歌曲名 *</label><input type="text" name="title" required></div>
+        <div><label>歌手</label><input type="text" name="artist"></div>
+        <div><label>专辑</label><input type="text" name="album"></div>
+      </div>
+      <label>歌曲地址（远程链接，如 AList 直链；和下面的上传二选一）</label>
+      <input type="text" name="url" placeholder="https://…/xxx.mp3">
+      <label>或上传音频文件（mp3 / flac / m4a / ogg / wav）</label>
+      <input type="file" name="audio_file" accept="audio/*">
+      <label>歌词 LRC（粘贴文本，或在下面上传 .lrc 文件）</label>
+      <textarea name="lrc" placeholder="[00:12.00]第一句歌词&#10;[00:16.50]第二句歌词"></textarea>
+      <label>或上传歌词文件</label>
+      <input type="file" name="lrc_file" accept=".lrc,.txt">
+      <div style="margin-top:14px"><button type="submit">添加歌曲</button><span class="msg" id="msgAdd"></span></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>批量导入</h2>
+    <p class="hint">粘贴 JSON 数组导入（格式：[{"title":"歌名","artist":"歌手","album":"专辑","url":"地址","lrc":"歌词"}]，也兼容 {"t","a","al","u","l"} 短字段）。同名同歌手的会自动跳过，不会重复。</p>
+    <textarea id="importText" placeholder='[{"title":"…","artist":"…","url":"https://…"}]'></textarea>
+    <div style="margin-top:10px"><button id="btnImport" class="ghost">导入</button><span class="msg" id="msgImport"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>歌曲列表 <span id="count" style="color:#9aa3b8;font-size:13px"></span></h2>
+    <div class="toolbar"><input type="text" id="q" placeholder="搜索歌名 / 歌手…"></div>
+    <table>
+      <thead><tr><th style="width:36px">#</th><th>歌曲</th><th style="width:90px">专辑</th><th style="width:52px">歌词</th><th style="width:190px">操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+var songs = [];
+function esc(s){ var d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function load(){
+  fetch('/api/admin/songs').then(function(r){return r.json();}).then(function(list){
+    songs = list; render(document.getElementById('q').value);
+    document.getElementById('count').textContent = '共 ' + list.length + ' 首';
+  });
+}
+function render(filter){
+  var tb = document.getElementById('tbody'), h = '';
+  songs.forEach(function(s, i){
+    if(filter && (s.title+' '+s.artist).toLowerCase().indexOf(filter.toLowerCase())<0) return;
+    h += '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.title)+'</b> <span style="color:#9aa3b8">'+esc(s.artist)+'</span><div style="color:#68718a;font-size:12px;word-break:break-all">'+esc(s.url)+'</div></td>'
+      + '<td>'+esc(s.album)+'</td><td>'+(s.lrc ? '有' : '—')+'</td>'
+      + '<td class="ops"><button class="ghost sm" onclick="move('+s.id+',-1)">↑</button> '
+      + '<button class="ghost sm" onclick="move('+s.id+',1)">↓</button> '
+      + '<button class="ghost sm" onclick="editSong('+s.id+')">编辑</button> '
+      + '<button class="danger sm" onclick="delSong('+s.id+')">删除</button></td></tr>';
+  });
+  tb.innerHTML = h || '<tr><td colspan="5" style="color:#68718a">没有歌曲</td></tr>';
+}
+document.getElementById('q').oninput = function(){ render(this.value); };
+function move(id, dir){
+  var ids = songs.map(function(s){return s.id;});
+  var i = ids.indexOf(id), j = i + dir;
+  if(j < 0 || j >= ids.length) return;
+  var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+  fetch('/api/admin/reorder', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids: ids})}).then(load);
+}
+function delSong(id){
+  if(!confirm('确定删除这首歌？')) return;
+  fetch('/api/admin/songs/'+id, {method:'DELETE'}).then(load);
+}
+function editSong(id){
+  var s = songs.filter(function(x){return x.id===id;})[0]; if(!s) return;
+  var title = prompt('歌曲名', s.title); if(title === null) return;
+  var artist = prompt('歌手', s.artist); if(artist === null) return;
+  var album = prompt('专辑', s.album); if(album === null) return;
+  var url = prompt('歌曲地址', s.url); if(url === null) return;
+  var lrc = prompt('歌词 LRC（可留空）', s.lrc || ''); if(lrc === null) return;
+  fetch('/api/admin/songs/'+id, {method:'PUT', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({title:title, artist:artist, album:album, url:url, lrc:lrc})}).then(load);
+}
+document.getElementById('addForm').onsubmit = function(e){
+  e.preventDefault();
+  var fd = new FormData(this);
+  fetch('/api/admin/songs', {method:'POST', body: fd}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+  .then(function(res){
+    var m = document.getElementById('msgAdd');
+    if(res.ok){ m.textContent = '添加成功'; e.target.reset(); load(); }
+    else m.textContent = '失败：' + (res.j.error || '未知错误');
+    setTimeout(function(){ m.textContent=''; }, 3000);
+  });
+};
+document.getElementById('btnImport').onclick = function(){
+  var txt = document.getElementById('importText').value.trim(); if(!txt) return;
+  var arr; try{ arr = JSON.parse(txt); }catch(e){ alert('JSON 格式不对'); return; }
+  fetch('/api/admin/import', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({songs: arr})})
+  .then(function(r){return r.json();}).then(function(j){
+    document.getElementById('msgImport').textContent = '导入了 ' + j.imported + ' 首';
+    load();
+  });
+};
+document.getElementById('btnSetting').onclick = function(){
+  fetch('/api/admin/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({site_name: document.getElementById('siteName').value})})
+  .then(function(){ var m=document.getElementById('msgSetting'); m.textContent='已保存'; setTimeout(function(){m.textContent='';},2500); });
+};
+fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){
+  document.getElementById('siteName').value = j.site_name || '';
+});
+document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
+load();
+</script>
+</body>
+</html>
