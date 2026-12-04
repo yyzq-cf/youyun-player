@@ -107,9 +107,21 @@
     <audio id="yy-au" preload="metadata"></audio>`;
   document.body.appendChild(el);
 
+  var bar = document.createElement("div");
+  bar.id = "yy-lrcbar";
+  bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99998;text-align:center;"
+    + "padding:8px 12px;font-size:14px;letter-spacing:.5px;display:none;backdrop-filter:blur(6px);"
+    + "border-top:1px solid rgba(128,128,128,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+  document.body.appendChild(bar);
+  var barOn = true, barCur = -2;
+
+  var curTheme = THEMES.dark;
   function applyTheme(name) {
     var t = THEMES[name] || THEMES.dark;
+    curTheme = t;
     for (var k in t) el.style.setProperty(k, t[k]);
+    bar.style.background = t["--yy-bg"];
+    bar.style.color = t["--yy-tx"];
   }
   applyTheme("dark");
   function applyBg(url, dim) {
@@ -167,6 +179,13 @@
     $("yy-tt").textContent = s.title;
     $("yy-ar").textContent = s.artist + (s.album ? " · " + s.album : "");
     lrcLines = parseLrc(s.lrc); renderLrc(); buildList($("yy-q").value);
+    barCur = -2;
+    if (barOn && lrcLines.length) {
+      bar.style.display = "block";
+      bar.textContent = "♪ " + s.title + (s.artist ? " — " + s.artist : "");
+    } else {
+      bar.style.display = "none";
+    }
     var cur = el.querySelector(".it.cur"); if (cur) cur.scrollIntoView({ block: "center" });
   }
   function next(auto) {
@@ -202,6 +221,10 @@
       var kids = $("yy-lrc").children;
       for (var j = 0; j < kids.length; j++) kids[j].classList.toggle("act", j === cur);
       if (cur >= 0 && kids[cur] && $("yy-lrc").style.display !== "none") kids[cur].scrollIntoView({ block: "center", behavior: "smooth" });
+      if (barOn && cur !== barCur) {
+        barCur = cur;
+        if (cur >= 0 && lrcLines[cur]) { bar.style.display = "block"; bar.textContent = lrcLines[cur].x; }
+      }
     }
   };
   au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); };
@@ -213,6 +236,7 @@
     if (c.name) $("yy-name").textContent = c.name;
     if (c.theme) applyTheme(c.theme);
     if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
+    if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
   }).catch(function () {});
   fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
     SONGS = list || [];
