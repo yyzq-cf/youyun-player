@@ -124,7 +124,8 @@ def api_config():
                     "bg_image": get_setting("bg_image", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
-                    "position": get_setting("position", "bl")})
+                    "position": get_setting("position", "bl"),
+                    "autoplay": get_setting("autoplay", "0") == "1"})
 
 
 @app.route("/api/playlist")
@@ -287,13 +288,16 @@ def admin_settings():
             set_setting("lrc_bar", "1" if data["lrc_bar"] else "0")
         if "position" in data and data["position"] in POSITIONS:
             set_setting("position", data["position"])
+        if "autoplay" in data:
+            set_setting("autoplay", "1" if data["autoplay"] else "0")
         return jsonify({"ok": True})
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "bg_image": get_setting("bg_image", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
-                    "position": get_setting("position", "bl")})
+                    "position": get_setting("position", "bl"),
+                    "autoplay": get_setting("autoplay", "0") == "1"})
 
 
 @app.route("/api/admin/bg-upload", methods=["POST"])
