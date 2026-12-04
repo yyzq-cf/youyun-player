@@ -62,6 +62,9 @@ def init_db():
         created_at TEXT DEFAULT (datetime('now','localtime')))""")
     conn.execute("""CREATE TABLE IF NOT EXISTS settings(
         k TEXT PRIMARY KEY, v TEXT)""")
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(songs)").fetchall()]
+    if "cover" not in cols:
+        conn.execute("ALTER TABLE songs ADD COLUMN cover TEXT DEFAULT ''")
     conn.commit()
     n = conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
     seed = os.path.join(DATA_DIR, "seed.json")
@@ -72,9 +75,10 @@ def init_db():
             songs = json.load(open(seed, encoding="utf-8"))
             for i, s in enumerate(songs):
                 conn.execute(
-                    "INSERT INTO songs(title,artist,album,url,lrc,sort) VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) VALUES(?,?,?,?,?,?,?)",
                     (s.get("t", ""), s.get("a", ""), s.get("al", ""),
-                     s.get("u", ""), s.get("l", ""), i))
+                     s.get("u", ""), s.get("l", ""),
+                     s.get("cover", "") or s.get("c", ""), i))
             conn.commit()
             print(f"[seed] imported {len(songs)} songs")
         except Exception as e:
@@ -123,7 +127,7 @@ def api_config():
 @app.route("/api/playlist")
 def api_playlist():
     rows = db().execute(
-        "SELECT id,title,artist,album,url,lrc FROM songs ORDER BY sort,id"
+        "SELECT id,title,artist,album,url,lrc,cover FROM songs ORDER BY sort,id"
     ).fetchall()
     return jsonify([dict(r) for r in rows])
 
@@ -203,12 +207,21 @@ def admin_add_song():
         p = _save_upload(request.files["lrc_file"], "lrc")
         lrc = open(os.path.join(UPLOAD_DIR, os.path.basename(p)),
                    encoding="utf-8", errors="ignore").read()
+    cover = (d.get("cover") or "").strip()
+    if "cover_file" in request.files and request.files["cover_file"].filename:
+        f = request.files["cover_file"]
+        ext = os.path.splitext(f.filename)[1].lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            return jsonify({"error": "封面只支持 jpg/png/webp/gif"}), 400
+        cname = "cover-" + secrets.token_hex(6) + ext
+        f.save(os.path.join(UPLOAD_DIR, cname))
+        cover = "/uploads/" + cname
     mx = db().execute("SELECT COALESCE(MAX(sort),-1) FROM songs").fetchone()[0]
     cur = db().execute(
-        "INSERT INTO songs(title,artist,album,url,lrc,sort) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) VALUES(?,?,?,?,?,?,?)",
         ((d.get("title") or "").strip() or "未命名",
          (d.get("artist") or "").strip(), (d.get("album") or "").strip(),
-         url, lrc, mx + 1))
+         url, lrc, cover, mx + 1))
     db().commit()
     return jsonify({"id": cur.lastrowid})
 
@@ -217,7 +230,7 @@ def admin_add_song():
 @login_required
 def admin_edit_song(sid):
     data = request.get_json(force=True)
-    fields = {k: data[k] for k in ("title", "artist", "album", "url", "lrc")
+    fields = {k: data[k] for k in ("title", "artist", "album", "url", "lrc", "cover")
               if k in data}
     if not fields:
         return jsonify({"error": "nothing to update"}), 400
@@ -308,9 +321,10 @@ def admin_import():
         seen.add((t, a))
         mx += 1
         db().execute(
-            "INSERT INTO songs(title,artist,album,url,lrc,sort) VALUES(?,?,?,?,?,?)",
+            "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) VALUES(?,?,?,?,?,?,?)",
             (t, a, s.get("album") or s.get("al") or "",
-             s.get("url") or s.get("u") or "", s.get("lrc") or s.get("l") or "", mx))
+             s.get("url") or s.get("u") or "", s.get("lrc") or s.get("l") or "",
+             s.get("cover") or s.get("pic") or "", mx))
         n += 1
     db().commit()
     return jsonify({"imported": n})
