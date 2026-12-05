@@ -524,6 +524,39 @@
         <button type="button" class="btn" id="btnAccount">保存账号修改</button>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-title">🔐 二步验证 (2FA)</div>
+      <!-- 未启用状态 -->
+      <div id="twofa-disabled">
+        <p class="hint">开启后，登录时除了密码还需输入验证器 App（如 Google Authenticator / Authy / Microsoft Authenticator）中动态生成的 6 位数字验证码，大幅提升账号安全性。</p>
+        <button type="button" class="btn" id="btn2faSetup">生成二维码并开启</button>
+        <div id="twofa-qr-wrap" style="display:none; margin-top:18px; text-align:center;">
+          <img id="twofa-qr" alt="2FA 二维码" style="width:180px;height:180px;border-radius:10px;border:1px solid var(--card-border)">
+          <p class="hint" style="margin-top:8px; word-break:break-all;">手动密钥：<code id="twofa-secret" style="user-select:all;"></code></p>
+          <div class="form-row" style="max-width:320px;margin:0 auto;">
+            <div class="form-group">
+              <input type="text" id="twofa-code" placeholder="输入 6 位验证码" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+            </div>
+            <div style="flex:none; align-self:flex-end;">
+              <button type="button" class="btn" id="btn2faEnable">确认开启</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 已启用状态 -->
+      <div id="twofa-enabled" style="display:none;">
+        <p class="hint" style="color:var(--success)">✅ 二步验证已开启，登录时需要输入动态验证码。</p>
+        <div class="form-row" style="max-width:360px;">
+          <div class="form-group">
+            <input type="password" id="twofa-dis-pw" placeholder="输入登录密码以关闭 2FA">
+          </div>
+          <div style="flex:none; align-self:flex-end;">
+            <button type="button" class="btn danger" id="btn2faDisable">关闭二步验证</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Tab 4: 批量导入 -->
@@ -877,6 +910,65 @@ document.getElementById('btnAccount').onclick = function() {
   });
 };
 
+// ---- 二步验证 (2FA) ----
+function loadTwofaStatus() {
+  fetch('/api/2fa/status').then(r => r.json()).then(j => {
+    const enabled = !!j.enabled;
+    document.getElementById('twofa-disabled').style.display = enabled ? 'none' : '';
+    document.getElementById('twofa-enabled').style.display = enabled ? '' : 'none';
+  });
+}
+
+document.getElementById('btn2faSetup').onclick = function() {
+  fetch('/api/2fa/setup', { method: 'POST' }).then(r => r.json()).then(j => {
+    if (j.qr) {
+      document.getElementById('twofa-qr').src = j.qr;
+      document.getElementById('twofa-secret').textContent = j.secret;
+      document.getElementById('twofa-qr-wrap').style.display = '';
+      showToast('请用验证器 App 扫码，然后输入 6 位验证码确认', 'info');
+    }
+  });
+};
+
+document.getElementById('btn2faEnable').onclick = function() {
+  const code = document.getElementById('twofa-code').value.trim();
+  if (!code) return showToast('请输入验证码', 'error');
+  fetch('/api/2fa/enable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  }).then(r => r.json().then(j => ({ ok: r.ok, j })))
+  .then(res => {
+    if (res.ok) {
+      showToast('二步验证已开启！', 'success');
+      document.getElementById('twofa-code').value = '';
+      document.getElementById('twofa-qr-wrap').style.display = 'none';
+      loadTwofaStatus();
+    } else {
+      showToast(res.j.error || '验证码错误', 'error');
+    }
+  });
+};
+
+document.getElementById('btn2faDisable').onclick = function() {
+  const pw = document.getElementById('twofa-dis-pw').value;
+  if (!pw) return showToast('请输入登录密码', 'error');
+  fetch('/api/2fa/disable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw })
+  }).then(r => r.json().then(j => ({ ok: r.ok, j })))
+  .then(res => {
+    if (res.ok) {
+      showToast('二步验证已关闭', 'success');
+      document.getElementById('twofa-dis-pw').value = '';
+      loadTwofaStatus();
+    } else {
+      showToast(res.j.error || '密码错误', 'error');
+    }
+  });
+};
+
 // ---- 初始化执行 ----
 document.getElementById('lrcColorPick').oninput = function() {
   document.getElementById('lrcColor').value = this.value;
@@ -885,6 +977,7 @@ document.getElementById('embedCode').textContent = '<script src="' + location.or
 loadSongs();
 loadSettings();
 loadAccount();
+loadTwofaStatus();
 </script>
 </body>
 </html>

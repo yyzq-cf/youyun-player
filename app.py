@@ -12,10 +12,12 @@
   PORT            监听端口(默认 8080)
 数据目录 DATA_DIR(默认 ./data):app.db 数据库、uploads/ 上传文件、.secret 会话密钥
 """
-import os, json, sqlite3, secrets, functools, time
+import os, json, sqlite3, secrets, functools, time, io, base64
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
+import pyotp
+import qrcode
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(BASE, "data"))
@@ -76,10 +78,20 @@ def init_db():
         username TEXT UNIQUE NOT NULL,
         email TEXT DEFAULT '',
         password_hash TEXT NOT NULL,
+        totp_secret TEXT DEFAULT '',
         created_at TEXT DEFAULT (datetime('now','localtime')))""")
+    # 登录限频表(暴力破解防护):按 IP 或用户名记录失败次数与锁定时间
+    conn.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
+        key TEXT PRIMARY KEY,
+        fails INTEGER DEFAULT 0,
+        locked_until REAL DEFAULT 0,
+        updated_at REAL DEFAULT 0)""")
     cols = [r[1] for r in conn.execute("PRAGMA table_info(songs)").fetchall()]
     if "cover" not in cols:
         conn.execute("ALTER TABLE songs ADD COLUMN cover TEXT DEFAULT ''")
+    ucols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+    if "totp_secret" not in ucols:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
     conn.commit()
     n = conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
     seed = os.path.join(DATA_DIR, "seed.json")
@@ -122,6 +134,55 @@ def is_auth_enabled():
 
 def get_admin_user():
     return db().execute("SELECT * FROM users ORDER BY id LIMIT 1").fetchone()
+
+
+# ---------------- 暴力破解防护 ----------------
+
+MAX_FAILS = 5          # 同一 key 连续失败 5 次锁定
+LOCK_SECONDS = 300     # 锁定 5 分钟
+ATTEMPT_WINDOW = 60    # 失败计数窗口(秒), 超时自动重置
+
+
+def _client_ip():
+    # 反代链:music.itellyou.ccwu.cc → nginx → 本机, 需取 X-Forwarded-For 首个 IP
+    fwd = request.headers.get("X-Forwarded-For", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+
+def _login_key(username):
+    return "u:" + (username or "").strip().lower()
+
+
+def _is_locked(key):
+    row = db().execute("SELECT locked_until FROM login_attempts WHERE key=?",
+                       (key,)).fetchone()
+    if row and row["locked_until"] > time.time():
+        return row["locked_until"]
+    return 0
+
+
+def _record_fail(key):
+    now = time.time()
+    row = db().execute("SELECT fails, updated_at FROM login_attempts WHERE key=?",
+                       (key,)).fetchone()
+    if not row:
+        db().execute("INSERT INTO login_attempts(key,fails,updated_at) VALUES(?,1,?)",
+                     (key, now))
+    else:
+        # 超过窗口则重置计数
+        fails = row["fails"] if (now - row["updated_at"]) < ATTEMPT_WINDOW else 0
+        fails += 1
+        locked_until = (now + LOCK_SECONDS) if fails >= MAX_FAILS else 0
+        db().execute("UPDATE login_attempts SET fails=?, locked_until=?, updated_at=? WHERE key=?",
+                     (fails, locked_until, now, key))
+    db().commit()
+
+
+def _reset_attempts(key):
+    db().execute("DELETE FROM login_attempts WHERE key=?", (key,))
+    db().commit()
 
 
 # ---------------- 前台 ----------------
@@ -222,16 +283,73 @@ def admin_login():
         return redirect(url_for("setup"))
     if request.method == "POST":
         data = request.get_json(silent=True) or request.form
+        is_json = request.get_json(silent=True) is not None
+
+        # 阶段2: TOTP 验证码
+        pending = session.get("_2fa_pending")
+        if pending and data.get("code") is not None:
+            try:
+                exp = float(pending.get("expire", 0))
+                if exp < time.time():
+                    session.pop("_2fa_pending", None)
+                    return jsonify({"error": "login.expired", "msg": "验证已超时,请重新登录"}), 401
+                row = db().execute("SELECT * FROM users WHERE id=?",
+                                   (pending.get("user_id"),)).fetchone()
+                code = (data.get("code") or "").strip()
+                if row and pyotp.TOTP(row["totp_secret"]).verify(code, valid_window=1):
+                    session.pop("_2fa_pending", None)
+                    session["admin"] = True
+                    _reset_attempts(_login_key(row["username"]))
+                    if is_json:
+                        return jsonify({"ok": True})
+                    return redirect(url_for("admin_page"))
+                # 验证码错误: 保留 2FA 阶段重试, 限制次数
+                attempts = int(pending.get("attempts", 0)) + 1
+                pending["attempts"] = attempts
+                session["_2fa_pending"] = pending
+                if attempts >= 5:
+                    session.pop("_2fa_pending", None)
+                    return jsonify({"error": "login.locked", "msg": "验证码错误次数过多,请重新登录"}), 401
+                return jsonify({"error": "login.totp_error", "msg": "验证码错误"}), 401
+            except (ValueError, TypeError):
+                session.pop("_2fa_pending", None)
+                return jsonify({"error": "login.expired", "msg": "验证已超时,请重新登录"}), 401
+
+        # 阶段1: 用户名密码
         username = (data.get("username") or "").strip()
         pw = data.get("password") or ""
-        row = db().execute(
-            "SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        ukey = _login_key(username)
+
+        # 暴力破解锁定检查(用户名维度 + IP 维度)
+        locked = _is_locked(ukey) or _is_locked("ip:" + _client_ip())
+        if locked:
+            wait = int(locked - time.time())
+            return jsonify({"error": "login.locked",
+                            "msg": f"尝试次数过多,账号已锁定,请 {wait} 秒后再试"}), 429
+
+        row = db().execute("SELECT * FROM users WHERE username=?",
+                           (username,)).fetchone()
         if row and check_password_hash(row["password_hash"], pw):
+            _reset_attempts(ukey)
+            _reset_attempts("ip:" + _client_ip())
+            # 已启用 2FA → 进入验证码阶段
+            if row["totp_secret"]:
+                token = secrets.token_hex(32)
+                session["_2fa_pending"] = {
+                    "token": token, "user_id": row["id"],
+                    "expire": time.time() + 300, "attempts": 0}
+                if is_json:
+                    return jsonify({"twofa": True, "pending_token": token})
+                return send_from_directory(app.static_folder, "login.html")
             session["admin"] = True
-            if request.get_json(silent=True) is not None:
+            if is_json:
                 return jsonify({"ok": True})
             return redirect(url_for("admin_page"))
-        if request.get_json(silent=True) is not None:
+
+        # 密码错误: 记录失败
+        _record_fail(ukey)
+        _record_fail("ip:" + _client_ip())
+        if is_json:
             return jsonify({"error": "用户名或密码错误"}), 401
         return send_from_directory(app.static_folder, "login.html"), 401
     return send_from_directory(app.static_folder, "login.html")
@@ -284,6 +402,64 @@ def api_account():
             db().commit()
         return jsonify({"ok": True})
     return jsonify({"username": row["username"], "email": row["email"] or ""})
+
+
+# ---------------- 2FA 二步验证 ----------------
+
+
+@app.route("/api/2fa/status")
+@login_required
+def api_2fa_status():
+    row = get_admin_user()
+    return jsonify({"enabled": bool(row["totp_secret"])})
+
+
+@app.route("/api/2fa/setup", methods=["POST"])
+@login_required
+def api_2fa_setup():
+    """生成 TOTP secret + otpauth URI + 二维码(用户扫码后在 enable 阶段确认)"""
+    row = get_admin_user()
+    secret = pyotp.random_base32()
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(
+        name=row["username"], issuer_name="YouYunPlayer")
+    img = qrcode.make(uri)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    qr_b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    # 临时把 secret 存 session, 供 enable 阶段校验(不落库, 避免半启用状态)
+    session["_2fa_setup_secret"] = secret
+    return jsonify({"secret": secret, "uri": uri, "qr": qr_b64})
+
+
+@app.route("/api/2fa/enable", methods=["POST"])
+@login_required
+def api_2fa_enable():
+    secret = session.get("_2fa_setup_secret")
+    if not secret:
+        return jsonify({"error": "请先获取二维码"}), 400
+    data = request.get_json(force=True)
+    code = (data.get("code") or "").strip()
+    if not pyotp.TOTP(secret).verify(code, valid_window=1):
+        return jsonify({"error": "验证码错误"}), 400
+    row = get_admin_user()
+    db().execute("UPDATE users SET totp_secret=? WHERE id=?",
+                 (secret, row["id"]))
+    db().commit()
+    session.pop("_2fa_setup_secret", None)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/2fa/disable", methods=["POST"])
+@login_required
+def api_2fa_disable():
+    data = request.get_json(force=True)
+    pw = data.get("password") or ""
+    row = get_admin_user()
+    if not check_password_hash(row["password_hash"], pw):
+        return jsonify({"error": "密码错误"}), 400
+    db().execute("UPDATE users SET totp_secret='' WHERE id=?", (row["id"],))
+    db().commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/songs")

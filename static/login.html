@@ -15,36 +15,86 @@
   input:focus{border-color:#4da3ff;background:#fff}
   button{width:100%;background:#4da3ff;border:0;color:#fff;padding:12px;border-radius:10px;font-size:15px;cursor:pointer;font-weight:600}
   button:hover{background:#2f8bff}
+  button.ghost{background:#f1f5f9;color:#475569;margin-top:8px}
   .msg{font-size:13px;color:#e5484d;margin-top:12px;min-height:18px}
+  .msg.ok{color:#10b981}
+  .step1{display:block}
+  .step2{display:none}
 </style>
 </head>
 <body>
 <div class="card">
   <h1>🎵 有云转晴播放器 · 后台</h1>
-  <p>请输入管理员账号登录</p>
-  <label>用户名</label>
-  <input type="text" id="username" placeholder="用户名" autofocus>
-  <label>密码</label>
-  <input type="password" id="password" placeholder="密码">
-  <button id="btn">登录</button>
+  <p id="sub">请输入管理员账号登录</p>
+
+  <!-- 阶段1: 用户名密码 -->
+  <div id="step1" class="step1">
+    <label>用户名</label>
+    <input type="text" id="username" placeholder="用户名" autofocus>
+    <label>密码</label>
+    <input type="password" id="password" placeholder="密码">
+    <button id="btn">登录</button>
+  </div>
+
+  <!-- 阶段2: 二步验证码 -->
+  <div id="step2" class="step2">
+    <label>二步验证码</label>
+    <input type="text" id="code" placeholder="请输入验证器 App 中的 6 位数字" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <button id="btn2fa">验证并登录</button>
+    <button class="ghost" id="btnBack">返回重新输入密码</button>
+  </div>
+
   <div class="msg" id="msg"></div>
 </div>
 <script>
+function setMsg(t, ok){
+  var m = document.getElementById('msg');
+  m.textContent = t;
+  m.className = 'msg' + (ok ? ' ok' : '');
+}
+function showStep(n){
+  document.getElementById('step1').style.display = n === 1 ? 'block' : 'none';
+  document.getElementById('step2').style.display = n === 2 ? 'block' : 'none';
+  document.getElementById('sub').textContent = n === 2 ? '请输入二步验证码完成登录' : '请输入管理员账号登录';
+}
+
 document.getElementById('btn').onclick = function(){
-  var m = document.getElementById('msg'); m.textContent = '';
+  setMsg('');
   fetch('/admin/login', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       username: document.getElementById('username').value.trim(),
       password: document.getElementById('password').value
     })})
-  .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+  .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
   .then(function(res){
-    if(res.ok){ location.href = '/admin'; }
-    else { m.textContent = res.j.error || '登录失败'; }
+    if(res.ok && !res.j.twofa){ location.href = '/admin'; return; }
+    if(res.j.twofa){ showStep(2); document.getElementById('code').focus(); return; }
+    setMsg(res.j.msg || res.j.error || '登录失败');
   });
 };
+
+document.getElementById('btn2fa').onclick = function(){
+  setMsg('');
+  fetch('/admin/login', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ code: document.getElementById('code').value.trim() })})
+  .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+  .then(function(res){
+    if(res.ok){ location.href = '/admin'; return; }
+    setMsg(res.j.msg || res.j.error || '验证失败');
+  });
+};
+
+document.getElementById('btnBack').onclick = function(){
+  showStep(1);
+  setMsg('');
+  document.getElementById('code').value = '';
+};
+
 document.getElementById('password').addEventListener('keydown', function(e){
   if(e.key === 'Enter') document.getElementById('btn').click();
+});
+document.getElementById('code').addEventListener('keydown', function(e){
+  if(e.key === 'Enter') document.getElementById('btn2fa').click();
 });
 </script>
 </body>
