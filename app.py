@@ -6,13 +6,14 @@
 - 歌曲存 SQLite,支持「远程地址」和「上传文件」两种来源
 - 歌词支持 LRC 文本(粘贴或上传 .lrc)
 - 首次启动自动导入 data/seed.json(如果存在且歌单为空)
+- 账号体系:首次访问后台需初始化管理员账号(用户名+邮箱+密码),密码 scrypt 哈希存库
 环境变量:
-  ADMIN_PASSWORD  后台密码(默认 admin123,部署时务必修改)
   SITE_NAME       播放器名字(默认 有云转晴播放器)
   PORT            监听端口(默认 8080)
 数据目录 DATA_DIR(默认 ./data):app.db 数据库、uploads/ 上传文件、.secret 会话密钥
 """
-import os, json, sqlite3, secrets, hashlib, functools
+import os, json, sqlite3, secrets, functools, time
+from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
 
@@ -21,7 +22,6 @@ DATA_DIR = os.environ.get("DATA_DIR", os.path.join(BASE, "data"))
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "app.db")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
 
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
@@ -71,6 +71,12 @@ def init_db():
         created_at TEXT DEFAULT (datetime('now','localtime')))""")
     conn.execute("""CREATE TABLE IF NOT EXISTS settings(
         k TEXT PRIMARY KEY, v TEXT)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS users(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT DEFAULT '',
+        password_hash TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')))""")
     cols = [r[1] for r in conn.execute("PRAGMA table_info(songs)").fetchall()]
     if "cover" not in cols:
         conn.execute("ALTER TABLE songs ADD COLUMN cover TEXT DEFAULT ''")
@@ -109,6 +115,15 @@ def set_setting(k, v):
     db().commit()
 
 
+def is_auth_enabled():
+    """users 表非空 = 已完成初始化(管理员账号已创建)"""
+    return db().execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+
+
+def get_admin_user():
+    return db().execute("SELECT * FROM users ORDER BY id LIMIT 1").fetchone()
+
+
 # ---------------- 前台 ----------------
 
 @app.route("/")
@@ -130,6 +145,7 @@ POSITIONS = ("bl", "br", "tl", "tr")
 def api_config():
     return jsonify({"name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
+                    "auth_enabled": is_auth_enabled(),
                     "bg_image": get_setting("bg_image", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
@@ -152,13 +168,15 @@ def api_playlist():
 def uploads(name):
     return send_from_directory(UPLOAD_DIR, name)
 
-
 # ---------------- 后台 ----------------
+
 
 def login_required(f):
     @functools.wraps(f)
     def wrap(*a, **kw):
         if not session.get("admin"):
+            if not is_auth_enabled():
+                return redirect(url_for("setup"))
             if request.path.startswith("/api/admin"):
                 return jsonify({"error": "unauthorized"}), 401
             return redirect(url_for("admin_login"))
@@ -166,14 +184,48 @@ def login_required(f):
     return wrap
 
 
+@app.route("/setup", methods=["GET", "POST"])
+def setup():
+    """首次初始化:创建管理员账号。已初始化则跳登录。"""
+    if is_auth_enabled():
+        return redirect(url_for("admin_login"))
+    if request.method == "POST":
+        data = request.get_json(silent=True) or request.form
+        username = (data.get("username") or "").strip()
+        email = (data.get("email") or "").strip()
+        pw = data.get("password") or ""
+        if not username or len(username) > 40:
+            return jsonify({"error": "用户名不能为空且不超过40字符"}), 400
+        if email and (email.count("@") != 1 or "." not in email.split("@")[-1]):
+            return jsonify({"error": "邮箱格式不正确"}), 400
+        if len(pw) < 6:
+            return jsonify({"error": "密码至少6位"}), 400
+        db().execute(
+            "INSERT INTO users(username,email,password_hash) VALUES(?,?,?)",
+            (username, email, generate_password_hash(pw)))
+        db().commit()
+        session["admin"] = True
+        return jsonify({"ok": True})
+    return send_from_directory(app.static_folder, "setup.html")
+
+
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    if not is_auth_enabled():
+        return redirect(url_for("setup"))
     if request.method == "POST":
-        pw = request.form.get("password", "")
-        if hashlib.sha256(pw.encode()).hexdigest() == \
-           hashlib.sha256(ADMIN_PASSWORD.encode()).hexdigest():
+        data = request.get_json(silent=True) or request.form
+        username = (data.get("username") or "").strip()
+        pw = data.get("password") or ""
+        row = db().execute(
+            "SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if row and check_password_hash(row["password_hash"], pw):
             session["admin"] = True
+            if request.get_json(silent=True) is not None:
+                return jsonify({"ok": True})
             return redirect(url_for("admin_page"))
+        if request.get_json(silent=True) is not None:
+            return jsonify({"error": "用户名或密码错误"}), 401
         return send_from_directory(app.static_folder, "login.html"), 401
     return send_from_directory(app.static_folder, "login.html")
 
@@ -188,6 +240,43 @@ def admin_logout():
 @login_required
 def admin_page():
     return send_from_directory(app.static_folder, "admin.html")
+
+
+@app.route("/api/account", methods=["GET", "POST"])
+@login_required
+def api_account():
+    """管理员账号资料:用户名/邮箱/改密码(单一管理员)"""
+    row = get_admin_user()
+    if request.method == "POST":
+        data = request.get_json(force=True)
+        username = (data.get("username") or "").strip()
+        email = (data.get("email") or "").strip()
+        if not username or len(username) > 40:
+            return jsonify({"error": "username_invalid"}), 400
+        if email and (email.count("@") != 1 or "." not in email.split("@")[-1]):
+            return jsonify({"error": "email_invalid"}), 400
+        # 用户名唯一性(排除自己)
+        dup = db().execute(
+            "SELECT id FROM users WHERE username=? AND id!=?",
+            (username, row["id"])).fetchone()
+        if dup:
+            return jsonify({"error": "username_taken"}), 400
+        db().execute("UPDATE users SET username=?, email=? WHERE id=?",
+                     (username, email, row["id"]))
+        db().commit()
+        # 改密码(可选)
+        if data.get("new_password"):
+            np = data.get("new_password")
+            if len(np) < 6:
+                return jsonify({"error": "password_short"}), 400
+            old = data.get("old_password") or ""
+            if not check_password_hash(row["password_hash"], old):
+                return jsonify({"error": "old_password_wrong"}), 400
+            db().execute("UPDATE users SET password_hash=? WHERE id=?",
+                         (generate_password_hash(np), row["id"]))
+            db().commit()
+        return jsonify({"ok": True})
+    return jsonify({"username": row["username"], "email": row["email"] or ""})
 
 
 @app.route("/api/admin/songs")

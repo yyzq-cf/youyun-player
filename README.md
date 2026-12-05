@@ -31,7 +31,6 @@ services:
     ports:
       - "8080:8080"
     environment:
-      ADMIN_PASSWORD: "admin123"   # ⚠️ 示例密码，部署前务必改成你自己的密码
       SITE_NAME: "有云转晴播放器"
       TZ: Asia/Shanghai
     volumes:
@@ -40,17 +39,15 @@ services:
 
 启动后：
 - 演示首页 / 播放器：`http://你的服务器:8080/`
-- 管理后台：`http://你的服务器:8080/admin`
+- 管理后台：`http://你的服务器:8080/admin`（首次访问会自动进入初始化向导，创建管理员账号）
 
 ### 🐋 Docker Run
 
 ```bash
-# ⚠️ 示例密码 admin123，部署前务必改成你自己的密码
 docker run -d \
   -p 8080:8080 \
   -v ./data:/data \
   -e TZ=Asia/Shanghai \
-  -e ADMIN_PASSWORD=admin123 \
   --restart=always \
   --name youyun-player \
   ywsj/youyun-player:latest
@@ -67,7 +64,7 @@ docker pull ywsj/youyun-player:latest
 ## 🚀 使用方法
 
 1. **首次访问**：打开 `http://你的IP:8080`，播放器悬浮在左下角
-2. **管理后台登录**：打开 `http://你的IP:8080/admin`，默认密码 `admin123`，首次务必修改
+2. **初始化管理员账号**：打开 `http://你的IP:8080/admin`，首次会自动跳转到初始化向导，设置用户名 + 邮箱（可选）+ 密码（至少 6 位）
 3. **添加歌曲**：
    - 后台「添加歌曲」可输入远程地址（mp3/flac/m4a/ogg/wav 直链）或上传文件
    - 支持 LRC 歌词粘贴或上传 `.lrc` 文件
@@ -124,7 +121,6 @@ youyun-player/
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `ADMIN_PASSWORD` | `admin123` | 后台登录密码，**部署时务必修改** |
 | `SITE_NAME` | `有云转晴播放器` | 播放器默认名字（后台设置里也能改） |
 | `PORT` | `8080` | 监听端口 |
 | `DATA_DIR` | `./data` | 数据库与上传文件目录（Docker 里固定为 `/data` 并挂 volume） |
