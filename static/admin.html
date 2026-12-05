@@ -445,8 +445,11 @@
           <input type="range" id="lrcFontSize" min="10" max="32" value="14" oninput="document.getElementById('lrcFontVal').textContent=this.value">
         </div>
         <div class="form-group">
-          <label>歌词颜色/渐变</label>
-          <input type="text" id="lrcColor" placeholder="HEX(#ff3b30) 或 渐变字符串">
+          <label>歌词颜色</label>
+          <div style="display:flex;gap:8px">
+            <input type="color" id="lrcColorPick" style="width:50px;flex:none;cursor:pointer;padding:2px">
+            <input type="text" id="lrcColor" placeholder="HEX颜色或渐变字符串">
+          </div>
         </div>
         <div class="form-group">
           <label>字体</label>
@@ -471,11 +474,6 @@
         <div class="form-group" style="padding-bottom: 8px;">
           <label class="checkbox-label"><input type="checkbox" id="lrcBold"> 文字加粗</label>
           <label class="checkbox-label" style="margin-top:8px"><input type="checkbox" id="lrcTransparent"> 背景透明</label>
-        </div>
-      </div>
-          <label class="checkbox-label">
-            <input type="checkbox" id="lrcTransparent"> 歌词背景完全透明
-          </label>
         </div>
       </div>
       <div class="form-group" style="margin-top: 14px;">
@@ -810,7 +808,12 @@ function loadSettings() {
       document.getElementById('lrcFontSize').value = j.lrc_font_size;
       document.getElementById('lrcFontVal').textContent = j.lrc_font_size;
     }
-    if (j.lrc_color !== undefined && j.lrc_color) { document.getElementById('lrcColor').value = j.lrc_color; }
+    if (j.lrc_color !== undefined && j.lrc_color) {
+      document.getElementById('lrcColor').value = j.lrc_color;
+      if (j.lrc_color.startsWith('#')) {
+        document.getElementById('lrcColorPick').value = j.lrc_color;
+      }
+    }
     if (j.lrc_bold !== undefined) document.getElementById('lrcBold').checked = !!j.lrc_bold;
     if (j.lrc_bg_transparent !== undefined) document.getElementById('lrcTransparent').checked = !!j.lrc_bg_transparent;
     if (j.autoplay !== undefined) document.getElementById('autoplay').checked = !!j.autoplay;
@@ -862,7 +865,10 @@ document.getElementById('btnAccount').onclick = function() {
 };
 
 // ---- 初始化执行 ----
-document.getElementById('embedCode').textContent = `<script src="${location.origin}/player.js"></` + `script>`;
+document.getElementById('lrcColorPick').oninput = function() {
+  document.getElementById('lrcColor').value = this.value;
+};
+document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
 loadSongs();
 loadSettings();
 loadAccount();

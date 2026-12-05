@@ -100,6 +100,9 @@
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <button id="yy-lrcbar-toggle" title="底部歌词条:开">
+        <svg viewBox="0 0 24 24"><path d="M4 9h16v2H4zm0 4h10v2H4z"/></svg>
+      </button>
       <span style="flex:1"></span>
       <span style="font-size:11px;color:var(--yy-sub)">音量</span>
       <input class="vol" id="yy-vol" type="range" min="0" max="100" value="80">
@@ -285,6 +288,12 @@
   };
   $("yy-next").onclick = function () { next(false); };
   $("yy-prev").onclick = function () { if (idx >= 0) play((idx - 1 + SONGS.length) % SONGS.length); };
+  $("yy-lrcbar-toggle").onclick = function () {
+    barOn = !barOn;
+    bar.style.display = barOn ? "" : "none";
+    this.title = "底部歌词条:" + (barOn ? "开" : "关");
+    this.classList.toggle("on", barOn);
+  };
   var MODE_META = [
     { name: "顺序播放", ico: "yy-ico-order" },
     { name: "列表循环", ico: "yy-ico-list" },
@@ -356,6 +365,8 @@
     if (c.lrc_bold !== undefined) lrcBold = !!c.lrc_bold;
     if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
     applyLrcStyle();
+    var lbt = $("yy-lrcbar-toggle");
+    if (lbt) { lbt.title = "底部歌词条:" + (barOn ? "开" : "关"); lbt.classList.toggle("on", barOn); }
     if (c.position) applyPos(c.position);
     if (c.autoplay) { autoWanted = true; attemptAuto(); }
   }).catch(function () {});
