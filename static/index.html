@@ -5,19 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>有云转晴播放器 · 演示首页</title>
 <style>
-  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1420;color:#e8eaf2;min-height:100vh}
+  :root{
+    --bg:#f5f6fa;--fg:#1c2333;--sub:#5b6578;--dim:#98a0b3;
+    --card:#fff;--card-border:#e5e8ef;--text-yellow:#ffd479;--pre-bg:#f5f6fa;--pre-fg:#2c3e50;--link:#4da3ff;
+  }
+  body.dark{
+    --bg:#0f1420;--fg:#e8eaf2;--sub:#9aa3b8;--dim:#68718a;
+    --card:rgba(255,255,255,.04);--card-border:rgba(255,255,255,.08);--text-yellow:#ffd479;--pre-bg:#0a0d14;--pre-fg:#a8e6a1;--link:#4da3ff;
+  }
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;transition:background .2s,color .2s}
   .wrap{max-width:760px;margin:0 auto;padding:64px 24px 160px}
   h1{font-size:30px;margin:0 0 10px}
-  p{color:#9aa3b8;line-height:1.8}
-  code{background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;font-size:13px;color:#ffd479}
-  .card{margin-top:28px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px 22px}
+  p{color:var(--sub);line-height:1.8}
+  code{background:rgba(0,0,0,.06);padding:2px 7px;border-radius:6px;font-size:13px;color:var(--text-yellow)}
+  .card{margin-top:28px;background:var(--card);border:1px solid var(--card-border);border-radius:14px;padding:20px 22px}
   .card h2{font-size:17px;margin:0 0 10px}
-  pre{background:#0a0d14;border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;color:#a8e6a1}
-  a{color:#4da3ff}
+  pre{background:var(--pre-bg);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;color:var(--pre-fg)}
+  a{color:var(--link)}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <button id="themeToggle" style="float:right;background:rgba(0,0,0,.06);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--fg)">🌙 暗色</button>
   <h1>有云转晴播放器</h1>
   <p>这是一个可以自己部署的网页音乐播放器。左下角就是播放器本体——它不是写死在这个页面里的，而是通过一行脚本嵌入进来的，你自己的任何网页都能这样嵌。</p>
 
@@ -33,5 +42,21 @@
   </div>
 </div>
 <script src="/player.js"></script>
+<script>
+function applyUiTheme(dark){
+  document.body.classList.toggle('dark', dark);
+  var btn = document.getElementById('themeToggle');
+  if(btn) btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+  try{ localStorage.setItem('yp_ui_theme', dark ? 'dark' : 'light'); }catch(e){}
+}
+document.getElementById('themeToggle').onclick = function(){
+  applyUiTheme(!document.body.classList.contains('dark'));
+};
+(function initTheme(){
+  var saved = null;
+  try{ saved = localStorage.getItem('yp_ui_theme'); }catch(e){}
+  applyUiTheme(saved === 'dark');
+})();
+</script>
 </body>
 </html>
