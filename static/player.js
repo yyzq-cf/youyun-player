@@ -50,6 +50,7 @@
 #yy-player .ctl .play:hover{background:var(--yy-accent-hover)}
 #yy-player .ctl .play svg{width:22px;height:22px}
 #yy-player .ctl .on{color:var(--yy-accent)}
+#yy-player .ctl #yy-lrcbar-toggle:not(.on){color:var(--yy-dim);opacity:.55}
 #yy-player .vol{width:74px}
 #yy-player .panel{max-height:0;overflow:hidden;transition:max-height .3s ease}
 #yy-player.open .panel{max-height:330px;display:flex;flex-direction:column}
@@ -100,8 +101,8 @@
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <button id="yy-lrcbar-toggle" title="底部歌词条:开">
-        <svg viewBox="0 0 24 24"><path d="M4 9h16v2H4zm0 4h10v2H4z"/></svg>
+      <button id="yy-lrcbar-toggle" title="歌词条:开">
+        <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
       </button>
       <span style="flex:1"></span>
       <span style="font-size:11px;color:var(--yy-sub)">音量</span>
@@ -291,7 +292,7 @@
   $("yy-lrcbar-toggle").onclick = function () {
     barOn = !barOn;
     bar.style.display = barOn ? "" : "none";
-    this.title = "底部歌词条:" + (barOn ? "开" : "关");
+    this.title = "歌词条:" + (barOn ? "开" : "关");
     this.classList.toggle("on", barOn);
   };
   var MODE_META = [
@@ -366,7 +367,7 @@
     if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
     applyLrcStyle();
     var lbt = $("yy-lrcbar-toggle");
-    if (lbt) { lbt.title = "底部歌词条:" + (barOn ? "开" : "关"); lbt.classList.toggle("on", barOn); }
+    if (lbt) { lbt.title = "歌词条:" + (barOn ? "开" : "关"); lbt.classList.toggle("on", barOn); }
     if (c.position) applyPos(c.position);
     if (c.autoplay) { autoWanted = true; attemptAuto(); }
   }).catch(function () {});
