@@ -5,344 +5,841 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>后台管理 · 有云转晴播放器</title>
 <style>
-  *{box-sizing:border-box}
-  :root{
-    --bg:#f5f6fa;--fg:#1c2333;--sub:#5b6578;--dim:#98a0b3;
-    --card:#fff;--card-border:#e5e8ef;--field:#f5f6fa;--field-border:#e0e4ec;
-    --accent:#4da3ff;--accent-hover:#2f8bff;--line:rgba(0,0,0,.06);
-    --danger:#e5484d;--danger-bg:rgba(229,72,77,.1);
-    --ghost:rgba(0,0,0,.06);--ghost-fg:#3c4455;
+  :root {
+    --bg: #f4f6f9;
+    --fg: #1e293b;
+    --sub: #64748b;
+    --dim: #94a3b8;
+    --card: #ffffff;
+    --card-border: #e2e8f0;
+    --field: #f8fafc;
+    --field-border: #cbd5e1;
+    --field-focus: #3b82f6;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --line: #e2e8f0;
+    --danger: #ef4444;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --success: #10b981;
+    --success-bg: #ecfdf5;
+    --ghost: #f1f5f9;
+    --ghost-hover: #e2e8f0;
+    --ghost-fg: #475569;
+    --shadow: 0 10px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.01);
   }
-  body.dark{
-    --bg:#0f1420;--fg:#e8eaf2;--sub:#9aa3b8;--dim:#68718a;
-    --card:rgba(255,255,255,.04);--card-border:rgba(255,255,255,.08);--field:rgba(255,255,255,.06);--field-border:rgba(255,255,255,.12);
-    --accent:#4da3ff;--accent-hover:#2f8bff;--line:rgba(255,255,255,.06);
-    --danger:#ff8080;--danger-bg:rgba(255,80,80,.16);
-    --ghost:rgba(255,255,255,.08);--ghost-fg:#dfe4f2;
+
+  body.dark {
+    --bg: #0f172a;
+    --fg: #f1f5f9;
+    --sub: #94a3b8;
+    --dim: #64748b;
+    --card: #1e293b;
+    --card-border: #334155;
+    --field: #0f172a;
+    --field-border: #334155;
+    --field-focus: #60a5fa;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --line: #334155;
+    --danger: #f87171;
+    --danger-bg: rgba(239, 68, 68, 0.15);
+    --danger-border: rgba(239, 68, 68, 0.3);
+    --success: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.15);
+    --ghost: #334155;
+    --ghost-hover: #475569;
+    --ghost-fg: #cbd5e1;
+    --shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
   }
-  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);transition:background .2s,color .2s}
-  header{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--card)}
-  header h1{font-size:18px;margin:0}
-  header .sp{flex:1}
-  a{color:var(--accent);text-decoration:none;font-size:14px}
-  .wrap{max-width:960px;margin:0 auto;padding:22px 20px 60px}
-  .card{background:var(--card);border:1px solid var(--card-border);border-radius:14px;padding:20px;margin-bottom:20px}
-  .card h2{font-size:16px;margin:0 0 14px}
-  label{display:block;font-size:13px;color:var(--sub);margin:10px 0 5px}
-  input[type=text],input[type=email],input[type=password],textarea,select{width:100%;background:var(--field);border:1px solid var(--field-border);border-radius:9px;color:var(--fg);padding:9px 11px;font-size:14px;outline:none}
-  textarea{height:110px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
-  .row{display:flex;gap:12px}.row>div{flex:1}
-  button{background:var(--accent);border:0;color:#fff;padding:9px 18px;border-radius:9px;font-size:14px;cursor:pointer}
-  button:hover{background:var(--accent-hover)}
-  button.ghost{background:var(--ghost);color:var(--ghost-fg)}
-  button.danger{background:var(--danger-bg);color:var(--danger)}
-  button.sm{padding:4px 10px;font-size:12.5px;border-radius:7px}
-  .theme-btn{background:var(--ghost);color:var(--ghost-fg);padding:7px 12px;border-radius:8px;font-size:13px}
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-  th{color:var(--sub);font-weight:500;font-size:12.5px}
-  td.ops{white-space:nowrap}
-  .msg{font-size:13px;color:#22c55e;margin-left:10px}
-  .msg.err{color:var(--danger)}
-  .hint{font-size:12.5px;color:var(--dim);margin-top:6px;line-height:1.6}
-  input[type=file]{color:var(--sub);font-size:13px}
-  .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
-  .toolbar input{flex:1}
-  .acct-av{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#4da3ff,#5856d6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px;flex:none}
-  .divider{border-top:1px solid var(--line);margin:18px 0}
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+    padding-bottom: 60px;
+  }
+
+  /* 顶栏 Header */
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--card-border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: var(--shadow);
+  }
+  header h1 { font-size: 18px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+  header .sp { flex: 1; }
+  .header-actions { display: flex; align-items: center; gap: 10px; }
+
+  /* 常用按钮 */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    border: 0;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    line-height: 1.4;
+  }
+  .btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .btn.ghost { background: var(--ghost); color: var(--ghost-fg); }
+  .btn.ghost:hover { background: var(--ghost-hover); }
+  .btn.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+  .btn.danger:hover { background: var(--danger); color: #fff; }
+  .btn.sm { padding: 4px 10px; font-size: 12.5px; border-radius: 6px; }
+
+  /* 主内容区 Container & Tabs */
+  .container { max-width: 1000px; margin: 28px auto; padding: 0 20px; }
+  
+  .tabs-nav {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 24px;
+    padding-bottom: 2px;
+  }
+  .tab-btn {
+    background: transparent;
+    border: 0;
+    padding: 10px 18px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--sub);
+    cursor: pointer;
+    border-radius: 8px 8px 0 0;
+    position: relative;
+    transition: color 0.2s ease;
+  }
+  .tab-btn:hover { color: var(--fg); }
+  .tab-btn.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .tab-btn.active::after {
+    content: "";
+    position: absolute;
+    bottom: -3px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--accent);
+    border-radius: 3px 3px 0 0;
+  }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; animation: fadeIn 0.2s ease-in-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* 卡片模块 Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 16.5px;
+    font-weight: 600;
+    margin-bottom: 18px;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* 表单控件 Input & Label */
+  .form-group { margin-bottom: 16px; }
+  .form-row { display: flex; gap: 16px; margin-bottom: 16px; }
+  .form-row > .form-group { flex: 1; margin-bottom: 0; }
+  
+  label { display: block; font-size: 13px; font-weight: 500; color: var(--sub); margin-bottom: 6px; }
+  input[type=text], input[type=email], input[type=password], textarea, select {
+    width: 100%;
+    background: var(--field);
+    border: 1px solid var(--field-border);
+    border-radius: 8px;
+    color: var(--fg);
+    padding: 9.5px 12px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, textarea:focus, select:focus {
+    border-color: var(--field-focus);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  }
+  textarea { height: 110px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .hint { font-size: 12.5px; color: var(--dim); margin-top: 6px; line-height: 1.5; }
+  .checkbox-label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13.5px; color: var(--fg); }
+  .checkbox-label input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+  /* 歌曲表格 Table */
+  .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--card-border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; text-align: left; }
+  th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  th { background: var(--field); color: var(--sub); font-weight: 600; font-size: 12.5px; text-transform: uppercase; }
+  tr:last-child td { border-bottom: 0; }
+  tr:hover td { background: var(--field); }
+  td.ops { white-space: nowrap; display: flex; gap: 6px; }
+
+  .song-thumb { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; vertical-align: middle; margin-right: 10px; background: var(--ghost); }
+  .song-title-cell { display: flex; align-items: center; }
+  .song-meta { display: flex; flex-direction: column; min-width: 0; }
+  .song-name { font-weight: 600; color: var(--fg); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  .song-sub { font-size: 12px; color: var(--dim); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+
+  /* 头像或卡片 Icon */
+  .acct-av { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #8b5cf6); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex: none; }
+
+  /* 全局浮动 Toast 组件 */
+  #toast-container {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--card-border);
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: auto;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.success { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+  .toast.error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+
+  /* 编辑 Modal 弹窗 */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .modal-backdrop.show { opacity: 1; pointer-events: auto; }
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    width: 90%;
+    max-width: 560px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+    transform: scale(0.95);
+    transition: transform 0.2s ease;
+  }
+  .modal-backdrop.show .modal { transform: scale(1); }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .modal-header h3 { font-size: 17px; font-weight: 600; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 </style>
 </head>
 <body>
+
+<!-- 顶栏 Header -->
 <header>
-  <h1>有云转晴播放器 · 后台</h1><span class="sp"></span>
-  <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="theme-btn" style="display:inline-flex;align-items:center;gap:4px">⭐ GitHub</a>
-  <button class="theme-btn" id="themeToggle" title="切换明暗主题">🌙 暗色</button>
-  <a href="/" target="_blank">打开前台</a>
-  <a href="/admin/logout">退出登录</a>
+  <h1>🎵 有云转晴播放器 · 管理后台</h1>
+  <span class="sp"></span>
+  <div class="header-actions">
+    <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="btn ghost sm">⭐ GitHub</a>
+    <button class="btn ghost sm" id="themeToggle">🌙 暗色</button>
+    <a href="/" target="_blank" class="btn ghost sm">打开前台</a>
+    <a href="/admin/logout" class="btn danger sm">退出登录</a>
+  </div>
 </header>
-<div class="wrap">
 
-  <div class="card">
-    <h2>👤 账号</h2>
-    <div class="row" style="align-items:center">
-      <div class="acct-av" id="acctAv">?</div>
-      <div style="flex:1">
-        <label>用户名</label>
-        <input type="text" id="acctUsername">
-      </div>
-      <div style="flex:1">
-        <label>邮箱</label>
-        <input type="email" id="acctEmail" placeholder="you@example.com">
-      </div>
-    </div>
-    <div class="divider"></div>
-    <div class="row" style="align-items:end">
-      <div><label>当前密码（改密码时需填写）</label><input type="password" id="acctOldPw" placeholder="不改密码留空"></div>
-      <div><label>新密码（留空不修改）</label><input type="password" id="acctNewPw" placeholder="至少 6 位"></div>
-      <div style="flex:none"><button id="btnAccount">保存账号</button><span class="msg" id="msgAccount"></span></div>
-    </div>
-    <div class="hint">用户名用于后台登录；邮箱用于账号资料（可选）。改密码需正确填写当前密码。</div>
-  </div>
+<!-- 全局 Toast 容器 -->
+<div id="toast-container"></div>
 
-  <div class="card">
-    <h2>设置</h2>
-    <div class="row">
-      <div><label>播放器名字（显示在播放器左上角）</label><input type="text" id="siteName"></div>
-      <div><label>播放器主题</label>
-        <select id="themeSel" style="width:100%;background:var(--field);border:1px solid var(--field-border);border-radius:9px;color:var(--fg);padding:9px 11px;font-size:14px;outline:none">
-          <option value="dark">深蓝黑（默认）</option>
-          <option value="light">纯白浅色</option>
-          <option value="mint">薄荷绿</option>
-          <option value="grape">紫夜</option>
-        </select>
-      </div>
-      <div><label>播放器位置</label>
-        <select id="posSel" style="width:100%;background:var(--field);border:1px solid var(--field-border);border-radius:9px;color:var(--fg);padding:9px 11px;font-size:14px;outline:none">
-          <option value="bl">左下角（默认）</option>
-          <option value="br">右下角</option>
-          <option value="tl">左上角</option>
-          <option value="tr">右上角</option>
-        </select>
-      </div>
-      <div style="flex:none;align-self:end"><button id="btnSetting">保存设置</button><span class="msg" id="msgSetting"></span></div>
+<!-- 编辑歌曲 Modal 弹窗 -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>编辑歌曲</h3>
+      <button class="btn ghost sm" onclick="closeEditModal()">✕</button>
     </div>
-    <div class="hint">主题保存后，前台播放器刷新页面即生效。</div>
-    <label>播放器背景图（填图片地址，或在下面上传一张自己的图片）</label>
-    <input type="text" id="bgImage" placeholder="https://…/bg.jpg（留空 = 无背景图）">
-    <div class="row" style="margin-top:10px;align-items:end">
-      <div><label>上传背景图（jpg / png / webp / gif）</label><input type="file" id="bgFile" accept="image/*"></div>
-      <div style="flex:none"><button id="btnBgUpload" class="ghost" type="button">上传并应用</button></div>
-      <div><label>背景遮罩浓度 <span id="bgDimVal">45</span>%（越高图越淡、字越清楚）</label>
-        <input type="range" id="bgDim" min="0" max="85" value="45" style="width:100%"></div>
-      <div style="flex:none"><button id="btnBgClear" class="ghost" type="button">清除背景图</button><span class="msg" id="msgBg"></span></div>
-    </div>
-    <div class="hint">背景图相关改动也要点上面的「保存设置」才生效（上传除外，上传完自动应用地址，仍需点保存确认浓度）。</div>
-    <label style="margin-top:14px"><input type="checkbox" id="lrcBar" checked style="width:auto;margin-right:8px">网页底部歌词条（播放时在页面最下方显示当前歌词，跟随设置一起保存）</label>
-    <div class="row" style="margin-top:10px;align-items:end">
-      <div><label>歌词字号 <span id="lrcFontVal">14</span>px</label>
-        <input type="range" id="lrcFontSize" min="10" max="32" value="14" style="width:100%"></div>
-      <div><label>歌词颜色（留空=跟随主题）</label>
-        <input type="color" id="lrcColor" value="#ffffff" style="width:100%;height:38px;background:none;border:1px solid var(--field-border);border-radius:9px;cursor:pointer"></div>
-      <div style="flex:none;align-self:end"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap"><input type="checkbox" id="lrcTransparent" style="width:auto;margin:0">歌词背景透明</label></div>
-    </div>
-    <div class="hint">歌词条颜色/字号/透明背景跟随「保存设置」生效。透明背景会去掉歌词条底色和模糊效果，只保留文字。</div>
-    <label style="margin-top:8px"><input type="checkbox" id="autoplay" style="width:auto;margin-right:8px">自动播放（打开网页自动开始播放第一首；浏览器拦截时，用户第一次点击页面就自动开播）</label>
-    <div class="hint">嵌入代码（放到任意网页 &lt;/body&gt; 前）：<br>
-    <code id="embedCode"></code></div>
-  </div>
-
-  <div class="card">
-    <h2>添加歌曲</h2>
-    <form id="addForm">
-      <div class="row">
-        <div><label>歌曲名 *</label><input type="text" name="title" required></div>
-        <div><label>歌手</label><input type="text" name="artist"></div>
-        <div><label>专辑</label><input type="text" name="album"></div>
+    <form id="editForm">
+      <input type="hidden" id="editId">
+      <div class="form-row">
+        <div class="form-group"><label>歌曲名 *</label><input type="text" id="editTitle" required></div>
+        <div class="form-group"><label>歌手</label><input type="text" id="editArtist"></div>
       </div>
-      <label>歌曲地址（远程链接，如 AList 直链；和下面的上传二选一）</label>
-      <input type="text" name="url" placeholder="https://…/xxx.mp3">
-      <label>或上传音频文件（mp3 / flac / m4a / ogg / wav）</label>
-      <input type="file" name="audio_file" accept="audio/*">
-      <label>封面图（专辑图/歌手图，播放这首歌时显示在播放器左上角；填地址或上传图片）</label>
-      <input type="text" name="cover" placeholder="https://…/cover.jpg（可留空）">
-      <label>或上传封面图</label>
-      <input type="file" name="cover_file" accept="image/*">
-      <label>歌词 LRC（粘贴文本，或在下面上传 .lrc 文件）</label>
-      <textarea name="lrc" placeholder="[00:12.00]第一句歌词&#10;[00:16.50]第二句歌词"></textarea>
-      <label>或上传歌词文件</label>
-      <input type="file" name="lrc_file" accept=".lrc,.txt">
-      <div style="margin-top:14px"><button type="submit">添加歌曲</button><span class="msg" id="msgAdd"></span></div>
+      <div class="form-row">
+        <div class="form-group"><label>专辑</label><input type="text" id="editAlbum"></div>
+      </div>
+      <div class="form-group"><label>音频地址 (URL)</label><input type="text" id="editUrl"></div>
+      <div class="form-group"><label>封面图地址 (URL)</label><input type="text" id="editCover"></div>
+      <div class="form-group"><label>歌词 (LRC 格式)</label><textarea id="editLrc"></textarea></div>
+      <div class="modal-footer">
+        <button type="button" class="btn ghost" onclick="closeEditModal()">取消</button>
+        <button type="submit" class="btn">保存修改</button>
+      </div>
     </form>
   </div>
+</div>
 
-  <div class="card">
-    <h2>批量导入</h2>
-    <p class="hint">粘贴 JSON 数组导入（格式：[{"title":"歌名","artist":"歌手","album":"专辑","url":"地址","lrc":"歌词"}]，也兼容 {"t","a","al","u","l"} 短字段）。同名同歌手的会自动跳过，不会重复。</p>
-    <textarea id="importText" placeholder='[{"title":"…","artist":"…","url":"https://…"}]'></textarea>
-    <div style="margin-top:10px"><button id="btnImport" class="ghost">导入</button><span class="msg" id="msgImport"></span></div>
+<div class="container">
+  <!-- 选项卡 Nav Tabs -->
+  <div class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('songs')">🎵 歌曲管理</button>
+    <button class="tab-btn" onclick="switchTab('settings')">⚙️ 播放器设置</button>
+    <button class="tab-btn" onclick="switchTab('account')">👤 账号设置</button>
+    <button class="tab-btn" onclick="switchTab('import')">📦 批量导入</button>
   </div>
 
-  <div class="card">
-    <h2>歌曲列表 <span id="count" style="color:var(--sub);font-size:13px"></span></h2>
-    <div class="toolbar"><input type="text" id="q" placeholder="搜索歌名 / 歌手…"></div>
-    <table>
-      <thead><tr><th style="width:36px">#</th><th>歌曲</th><th style="width:90px">专辑</th><th style="width:52px">歌词</th><th style="width:190px">操作</th></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+  <!-- Tab 1: 歌曲管理 -->
+  <div class="tab-pane active" id="pane-songs">
+    <div class="card">
+      <div class="card-title">添加新歌曲</div>
+      <form id="addForm">
+        <div class="form-row">
+          <div class="form-group"><label>歌曲名 *</label><input type="text" name="title" required placeholder="如: 你是我的眼"></div>
+          <div class="form-group"><label>歌手</label><input type="text" name="artist" placeholder="如: 林宥嘉"></div>
+          <div class="form-group"><label>专辑</label><input type="text" name="album" placeholder="专辑名"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>歌曲远程地址 (与上传二选一)</label><input type="text" name="url" placeholder="https://…/xxx.mp3"></div>
+          <div class="form-group"><label>或上传音频 (mp3/flac/m4a/ogg/wav)</label><input type="file" name="audio_file" accept="audio/*"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>封面图地址 (与上传二选一)</label><input type="text" name="cover" placeholder="https://…/cover.jpg"></div>
+          <div class="form-group"><label>或上传封面图 (jpg/png/webp)</label><input type="file" name="cover_file" accept="image/*"></div>
+        </div>
+        <div class="form-group">
+          <label>歌词 (粘贴 LRC 文本或上传 .lrc 文件)</label>
+          <textarea name="lrc" placeholder="[00:12.00]第一句歌词&#10;[00:16.50]第二句歌词"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>或上传歌词文件 (.lrc/.txt)</label><input type="file" name="lrc_file" accept=".lrc,.txt"></div>
+          <div style="flex:none; align-self:flex-end;"><button type="submit" class="btn">添加歌曲</button></div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>歌曲列表 <small id="count" style="font-size:13px; font-weight:normal; color:var(--sub); margin-left:6px;"></small></span>
+      </div>
+      <div class="toolbar">
+        <input type="text" id="q" placeholder="🔍 搜索歌名、歌手或专辑…" oninput="renderSongs(this.value)">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 40px">#</th>
+              <th>歌曲信息</th>
+              <th style="width: 120px">专辑</th>
+              <th style="width: 60px">歌词</th>
+              <th style="width: 180px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: 播放器设置 -->
+  <div class="tab-pane" id="pane-settings">
+    <div class="card">
+      <div class="card-title">基础配置</div>
+      <div class="form-row">
+        <div class="form-group"><label>播放器名称</label><input type="text" id="siteName"></div>
+        <div class="form-group">
+          <label>默认播放器主题</label>
+          <select id="themeSel">
+            <option value="dark">深蓝黑 (默认)</option>
+            <option value="light">纯白浅色</option>
+            <option value="mint">薄荷绿</option>
+            <option value="grape">紫夜</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>悬浮位置</label>
+          <select id="posSel">
+            <option value="bl">左下角 (默认)</option>
+            <option value="br">右下角</option>
+            <option value="tl">左上角</option>
+            <option value="tr">右上角</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">背景图设置</div>
+      <div class="form-group">
+        <label>自定义背景图 URL</label>
+        <input type="text" id="bgImage" placeholder="https://…/bg.jpg (留空 = 使用主题默认)">
+      </div>
+      <div class="form-row" style="align-items: flex-end;">
+        <div class="form-group">
+          <label>或直接上传背景图</label>
+          <input type="file" id="bgFile" accept="image/*">
+        </div>
+        <div style="flex:none;">
+          <button type="button" class="btn ghost" id="btnBgUpload">上传图片</button>
+        </div>
+        <div class="form-group">
+          <label>背景遮罩暗度 <span id="bgDimVal">45</span>%</label>
+          <input type="range" id="bgDim" min="0" max="85" value="45" oninput="document.getElementById('bgDimVal').textContent=this.value">
+        </div>
+        <div style="flex:none;">
+          <button type="button" class="btn danger sm" id="btnBgClear">清除背景</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">底部歌词条 & 播放行为</div>
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="lrcBar" checked> 启用网页底部全局歌词条 (网页最下方常驻显示当前单句歌词)
+        </label>
+      </div>
+      <div class="form-row" style="align-items: flex-end;">
+        <div class="form-group">
+          <label>歌词条字号: <span id="lrcFontVal">14</span>px</label>
+          <input type="range" id="lrcFontSize" min="10" max="32" value="14" oninput="document.getElementById('lrcFontVal').textContent=this.value">
+        </div>
+        <div class="form-group">
+          <label>歌词字体颜色</label>
+          <input type="color" id="lrcColor" value="#ffffff" style="height: 38px; padding: 2px; cursor: pointer;">
+        </div>
+        <div class="form-group" style="flex:none; padding-bottom: 8px;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="lrcTransparent"> 歌词背景完全透明
+          </label>
+        </div>
+      </div>
+      <div class="form-group" style="margin-top: 14px;">
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoplay"> 打开页面时开启自动播放
+        </label>
+      </div>
+      <div style="margin-top: 20px; text-align: right;">
+        <button type="button" class="btn" id="btnSetting">保存全部播放器设置</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">嵌入代码说明</div>
+      <p class="hint">把下方这行代码放在你需要播放器的任意网页的 <code>&lt;/body&gt;</code> 标签前即可：</p>
+      <pre style="background:var(--field); padding:12px; border-radius:8px; margin-top:8px; font-size:13px; color:var(--accent);" id="embedCode"></pre>
+    </div>
+  </div>
+
+  <!-- Tab 3: 账号设置 -->
+  <div class="tab-pane" id="pane-account">
+    <div class="card">
+      <div class="card-title">管理员账号资料</div>
+      <div class="form-row" style="align-items: center;">
+        <div class="acct-av" id="acctAv">?</div>
+        <div class="form-group" style="flex:1">
+          <label>登录用户名 *</label>
+          <input type="text" id="acctUsername">
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>管理员邮箱</label>
+          <input type="email" id="acctEmail" placeholder="you@example.com">
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--line); margin: 20px 0;"></div>
+      <div class="card-title" style="font-size:15px;">修改登录密码</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>当前旧密码 (修改密码时必填)</label>
+          <input type="password" id="acctOldPw" placeholder="不改密码请留空">
+        </div>
+        <div class="form-group">
+          <label>新密码 (至少 6 位)</label>
+          <input type="password" id="acctNewPw" placeholder="至少 6 位新密码">
+        </div>
+      </div>
+      <div style="text-align: right; margin-top: 10px;">
+        <button type="button" class="btn" id="btnAccount">保存账号修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 4: 批量导入 -->
+  <div class="tab-pane" id="pane-import">
+    <div class="card">
+      <div class="card-title">JSON 格式批量导入</div>
+      <p class="hint">支持粘贴 JSON 格式的歌曲数组，格式样例：<code>[{"title":"歌名","artist":"歌手","album":"专辑","url":"https://…","lrc":"歌词"}]</code>，同名同歌手自动去重。</p>
+      <div class="form-group" style="margin-top: 12px;">
+        <textarea id="importText" style="height: 180px;" placeholder='[{"title":"…", "artist":"…", "url":"https://…"}]'></textarea>
+      </div>
+      <div style="text-align: right;">
+        <button type="button" class="btn" id="btnImport">开始导入</button>
+      </div>
+    </div>
   </div>
 </div>
 
 <script>
-var songs = [];
-function esc(s){ var d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
-function load(){
-  fetch('/api/admin/songs').then(function(r){return r.json();}).then(function(list){
-    songs = list; render(document.getElementById('q').value);
-    document.getElementById('count').textContent = '共 ' + list.length + ' 首';
-  });
+// ---- Toast 提示组件 ----
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icon = type === 'success' ? '✓' : type === 'error' ? '✕' : 'ℹ';
+  toast.innerHTML = `<span>${icon}</span> <span>${msg}</span>`;
+  container.appendChild(toast);
+  
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 2200);
 }
-function render(filter){
-  var tb = document.getElementById('tbody'), h = '';
-  songs.forEach(function(s, i){
-    if(filter && (s.title+' '+s.artist).toLowerCase().indexOf(filter.toLowerCase())<0) return;
-    var thumb = s.cover ? '<img src="'+esc(s.cover)+'" style="width:30px;height:30px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px">' : '';
-    h += '<tr><td>'+(i+1)+'</td><td>'+thumb+'<b>'+esc(s.title)+'</b> <span style="color:var(--sub)">'+esc(s.artist)+'</span><div style="color:var(--dim);font-size:12px;word-break:break-all">'+esc(s.url)+'</div></td>'
-      + '<td>'+esc(s.album)+'</td><td>'+(s.lrc ? '有' : '—')+'</td>'
-      + '<td class="ops"><button class="ghost sm" onclick="move('+s.id+',-1)">↑</button> '
-      + '<button class="ghost sm" onclick="move('+s.id+',1)">↓</button> '
-      + '<button class="ghost sm" onclick="editSong('+s.id+')">编辑</button> '
-      + '<button class="danger sm" onclick="delSong('+s.id+')">删除</button></td></tr>';
-  });
-  tb.innerHTML = h || '<tr><td colspan="5" style="color:var(--dim)">没有歌曲</td></tr>';
-}
-document.getElementById('q').oninput = function(){ render(this.value); };
-function move(id, dir){
-  var ids = songs.map(function(s){return s.id;});
-  var i = ids.indexOf(id), j = i + dir;
-  if(j < 0 || j >= ids.length) return;
-  var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
-  fetch('/api/admin/reorder', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids: ids})}).then(load);
-}
-function delSong(id){
-  if(!confirm('确定删除这首歌？')) return;
-  fetch('/api/admin/songs/'+id, {method:'DELETE'}).then(load);
-}
-function editSong(id){
-  var s = songs.filter(function(x){return x.id===id;})[0]; if(!s) return;
-  var title = prompt('歌曲名', s.title); if(title === null) return;
-  var artist = prompt('歌手', s.artist); if(artist === null) return;
-  var album = prompt('专辑', s.album); if(album === null) return;
-  var url = prompt('歌曲地址', s.url); if(url === null) return;
-  var cover = prompt('封面图地址（可留空）', s.cover || ''); if(cover === null) return;
-  var lrc = prompt('歌词 LRC（可留空）', s.lrc || ''); if(lrc === null) return;
-  fetch('/api/admin/songs/'+id, {method:'PUT', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({title:title, artist:artist, album:album, url:url, cover:cover, lrc:lrc})}).then(load);
-}
-document.getElementById('addForm').onsubmit = function(e){
-  e.preventDefault();
-  var fd = new FormData(this);
-  fetch('/api/admin/songs', {method:'POST', body: fd}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
-  .then(function(res){
-    var m = document.getElementById('msgAdd');
-    if(res.ok){ m.textContent = '添加成功'; e.target.reset(); load(); }
-    else m.textContent = '失败：' + (res.j.error || '未知错误');
-    setTimeout(function(){ m.textContent=''; }, 3000);
-  });
-};
-document.getElementById('btnImport').onclick = function(){
-  var txt = document.getElementById('importText').value.trim(); if(!txt) return;
-  var arr; try{ arr = JSON.parse(txt); }catch(e){ alert('JSON 格式不对'); return; }
-  fetch('/api/admin/import', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({songs: arr})})
-  .then(function(r){return r.json();}).then(function(j){
-    document.getElementById('msgImport').textContent = '导入了 ' + j.imported + ' 首';
-    load();
-  });
-};
-document.getElementById('btnSetting').onclick = function(){
-  fetch('/api/admin/settings', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({site_name: document.getElementById('siteName').value,
-                          theme: document.getElementById('themeSel').value,
-                          position: document.getElementById('posSel').value,
-                          bg_image: document.getElementById('bgImage').value.trim(),
-                          bg_dim: parseInt(document.getElementById('bgDim').value),
-                          lrc_bar: document.getElementById('lrcBar').checked,
-                          lrc_font_size: parseInt(document.getElementById('lrcFontSize').value),
-                          lrc_color: document.getElementById('lrcColor').value,
-                          lrc_bg_transparent: document.getElementById('lrcTransparent').checked,
-                          autoplay: document.getElementById('autoplay').checked)})})
-  .then(function(){ var m=document.getElementById('msgSetting'); m.textContent='已保存'; setTimeout(function(){m.textContent='';},2500); });
-};
-document.getElementById('bgDim').oninput = function(){ document.getElementById('bgDimVal').textContent = this.value; };
-document.getElementById('lrcFontSize').oninput = function(){ document.getElementById('lrcFontVal').textContent = this.value; };
-document.getElementById('btnBgClear').onclick = function(){ document.getElementById('bgImage').value=''; };
-document.getElementById('btnBgUpload').onclick = function(){
-  var f = document.getElementById('bgFile').files[0];
-  var m = document.getElementById('msgBg');
-  if(!f){ m.textContent = '先选一张图片'; return; }
-  var fd = new FormData(); fd.append('bg_file', f);
-  fetch('/api/admin/bg-upload', {method:'POST', body: fd}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
-  .then(function(res){
-    if(res.ok){ document.getElementById('bgImage').value = res.j.bg_image; m.textContent = '已上传，点保存设置生效'; }
-    else m.textContent = '失败：' + (res.j.error || '未知错误');
-    setTimeout(function(){ m.textContent=''; }, 3500);
-  });
-};
-fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){
-  document.getElementById('siteName').value = j.site_name || '';
-  if(j.theme) document.getElementById('themeSel').value = j.theme;
-  if(j.position) document.getElementById('posSel').value = j.position;
-  document.getElementById('bgImage').value = j.bg_image || '';
-  if(j.bg_dim !== undefined){ document.getElementById('bgDim').value = j.bg_dim; document.getElementById('bgDimVal').textContent = j.bg_dim; }
-  if(j.lrc_bar !== undefined) document.getElementById('lrcBar').checked = !!j.lrc_bar;
-  if(j.lrc_font_size !== undefined){ document.getElementById('lrcFontSize').value = j.lrc_font_size; document.getElementById('lrcFontVal').textContent = j.lrc_font_size; }
-  if(j.lrc_color !== undefined && j.lrc_color){ document.getElementById('lrcColor').value = j.lrc_color; }
-  if(j.lrc_bg_transparent !== undefined) document.getElementById('lrcTransparent').checked = !!j.lrc_bg_transparent;
-  if(j.autoplay !== undefined) document.getElementById('autoplay').checked = !!j.autoplay;
-});
-document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
 
-// ---- 账号管理 ----
-function loadAccount(){
-  fetch('/api/account').then(function(r){return r.json();}).then(function(j){
+// ---- Tabs 选项卡切换 ----
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  
+  const targetBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(name));
+  if(targetBtn) targetBtn.classList.add('active');
+  const targetPane = document.getElementById(`pane-${name}`);
+  if(targetPane) targetPane.classList.add('active');
+}
+
+// ---- 主题切换 (完全修复版: 给 body 加上/移除 dark 类) ----
+function applyUiTheme(dark) {
+  if (dark) {
+    document.body.classList.add('dark');
+  } else {
+    document.body.classList.remove('dark');
+  }
+  const btn = document.getElementById('themeToggle');
+  if(btn) btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+  try { localStorage.setItem('yp_admin_theme', dark ? 'dark' : 'light'); } catch(e){}
+}
+
+document.getElementById('themeToggle').onclick = function() {
+  const isDark = document.body.classList.contains('dark');
+  applyUiTheme(!isDark);
+};
+
+(function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('yp_admin_theme'); } catch(e){}
+  applyUiTheme(saved === 'dark');
+})();
+
+// ---- 歌曲加载与渲染 ----
+let songs = [];
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+function loadSongs() {
+  fetch('/api/admin/songs')
+    .then(r => r.json())
+    .then(list => {
+      songs = list;
+      renderSongs(document.getElementById('q').value);
+      document.getElementById('count').textContent = `(共 ${list.length} 首)`;
+    });
+}
+
+function renderSongs(filter) {
+  const tb = document.getElementById('tbody');
+  let h = '';
+  songs.forEach((s, i) => {
+    if (filter && (s.title + ' ' + s.artist + ' ' + s.album).toLowerCase().indexOf(filter.toLowerCase()) < 0) return;
+    const thumb = s.cover ? `<img src="${esc(s.cover)}" class="song-thumb">` : `<div class="song-thumb" style="display:inline-block; text-align:center; line-height:36px;">🎵</div>`;
+    
+    h += `<tr>
+      <td>${i + 1}</td>
+      <td>
+        <div class="song-title-cell">
+          ${thumb}
+          <div class="song-meta">
+            <span class="song-name">${esc(s.title)}</span>
+            <span class="song-sub">${esc(s.artist || '未知歌手')} · <small>${esc(s.url)}</small></span>
+          </div>
+        </div>
+      </td>
+      <td>${esc(s.album || '—')}</td>
+      <td>${s.lrc ? '<span style="color:var(--success)">有</span>' : '<span style="color:var(--dim)">—</span>'}</td>
+      <td class="ops">
+        <button class="btn ghost sm" onclick="moveSong(${s.id}, -1)">↑</button>
+        <button class="btn ghost sm" onclick="moveSong(${s.id}, 1)">↓</button>
+        <button class="btn ghost sm" onclick="openEditModal(${s.id})">编辑</button>
+        <button class="btn danger sm" onclick="delSong(${s.id})">删除</button>
+      </td>
+    </tr>`;
+  });
+  tb.innerHTML = h || `<tr><td colspan="5" style="text-align:center; color:var(--dim); padding:24px;">未找到歌曲数据</td></tr>`;
+}
+
+function moveSong(id, dir) {
+  const ids = songs.map(s => s.id);
+  const i = ids.indexOf(id), j = i + dir;
+  if (j < 0 || j >= ids.length) return;
+  const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+  fetch('/api/admin/reorder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ids })
+  }).then(() => {
+    showToast('排序已更新', 'success');
+    loadSongs();
+  });
+}
+
+function delSong(id) {
+  if (!confirm('确定删除这首歌曲吗？')) return;
+  fetch(`/api/admin/songs/${id}`, { method: 'DELETE' })
+    .then(() => {
+      showToast('歌曲已删除', 'success');
+      loadSongs();
+    });
+}
+
+// ---- Modal 弹窗编辑 ----
+function openEditModal(id) {
+  const s = songs.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('editId').value = s.id;
+  document.getElementById('editTitle').value = s.title || '';
+  document.getElementById('editArtist').value = s.artist || '';
+  document.getElementById('editAlbum').value = s.album || '';
+  document.getElementById('editUrl').value = s.url || '';
+  document.getElementById('editCover').value = s.cover || '';
+  document.getElementById('editLrc').value = s.lrc || '';
+  
+  document.getElementById('editModal').classList.add('show');
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('show');
+}
+
+document.getElementById('editForm').onsubmit = function(e) {
+  e.preventDefault();
+  const id = document.getElementById('editId').value;
+  const body = {
+    title: document.getElementById('editTitle').value.trim(),
+    artist: document.getElementById('editArtist').value.trim(),
+    album: document.getElementById('editAlbum').value.trim(),
+    url: document.getElementById('editUrl').value.trim(),
+    cover: document.getElementById('editCover').value.trim(),
+    lrc: document.getElementById('editLrc').value
+  };
+
+  fetch(`/api/admin/songs/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => r.json()).then(j => {
+    if(j.ok) {
+      showToast('歌曲修改成功', 'success');
+      closeEditModal();
+      loadSongs();
+    } else {
+      showToast('修改失败: ' + (j.error || '未知错误'), 'error');
+    }
+  });
+};
+
+// ---- 添加歌曲提交 ----
+document.getElementById('addForm').onsubmit = function(e) {
+  e.preventDefault();
+  const fd = new FormData(this);
+  fetch('/api/admin/songs', { method: 'POST', body: fd })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(res => {
+      if (res.ok) {
+        showToast('添加歌曲成功！', 'success');
+        this.reset();
+        loadSongs();
+      } else {
+        showToast('添加失败: ' + (res.j.error || '未知错误'), 'error');
+      }
+    });
+};
+
+// ---- 批量导入 ----
+document.getElementById('btnImport').onclick = function() {
+  const txt = document.getElementById('importText').value.trim();
+  if (!txt) return showToast('请先粘贴 JSON 内容', 'error');
+  let arr;
+  try { arr = JSON.parse(txt); } catch(e) { return showToast('JSON 格式错误', 'error'); }
+  
+  fetch('/api/admin/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ songs: arr })
+  }).then(r => r.json()).then(j => {
+    showToast(`成功导入 ${j.imported} 首歌曲`, 'success');
+    document.getElementById('importText').value = '';
+    loadSongs();
+  });
+};
+
+// ---- 播放器设置保存 ----
+document.getElementById('btnSetting').onclick = function() {
+  const body = {
+    site_name: document.getElementById('siteName').value.trim(),
+    theme: document.getElementById('themeSel').value,
+    position: document.getElementById('posSel').value,
+    bg_image: document.getElementById('bgImage').value.trim(),
+    bg_dim: parseInt(document.getElementById('bgDim').value),
+    lrc_bar: document.getElementById('lrcBar').checked,
+    lrc_font_size: parseInt(document.getElementById('lrcFontSize').value),
+    lrc_color: document.getElementById('lrcColor').value,
+    lrc_bg_transparent: document.getElementById('lrcTransparent').checked,
+    autoplay: document.getElementById('autoplay').checked
+  };
+
+  fetch('/api/admin/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => r.json()).then(j => {
+    if(j.ok) showToast('播放器设置保存成功！', 'success');
+    else showToast('保存失败', 'error');
+  });
+};
+
+// 背景图上传与清理
+document.getElementById('btnBgClear').onclick = function() {
+  document.getElementById('bgImage').value = '';
+  showToast('已清除背景图片地址，保存后生效', 'info');
+};
+
+document.getElementById('btnBgUpload').onclick = function() {
+  const f = document.getElementById('bgFile').files[0];
+  if (!f) return showToast('请先选择要上传的背景图', 'error');
+  const fd = new FormData();
+  fd.append('bg_file', f);
+
+  fetch('/api/admin/bg-upload', { method: 'POST', body: fd })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(res => {
+      if (res.ok) {
+        document.getElementById('bgImage').value = res.j.bg_image;
+        showToast('背景图上传成功，点击下方保存即可应用！', 'success');
+      } else {
+        showToast('上传失败: ' + (res.j.error || '未知错误'), 'error');
+      }
+    });
+};
+
+// ---- 加载播放器设置 ----
+function loadSettings() {
+  fetch('/api/admin/settings').then(r => r.json()).then(j => {
+    document.getElementById('siteName').value = j.site_name || '';
+    if (j.theme) document.getElementById('themeSel').value = j.theme;
+    if (j.position) document.getElementById('posSel').value = j.position;
+    document.getElementById('bgImage').value = j.bg_image || '';
+    if (j.bg_dim !== undefined) {
+      document.getElementById('bgDim').value = j.bg_dim;
+      document.getElementById('bgDimVal').textContent = j.bg_dim;
+    }
+    if (j.lrc_bar !== undefined) document.getElementById('lrcBar').checked = !!j.lrc_bar;
+    if (j.lrc_font_size !== undefined) {
+      document.getElementById('lrcFontSize').value = j.lrc_font_size;
+      document.getElementById('lrcFontVal').textContent = j.lrc_font_size;
+    }
+    if (j.lrc_color) document.getElementById('lrcColor').value = j.lrc_color;
+    if (j.lrc_bg_transparent !== undefined) document.getElementById('lrcTransparent').checked = !!j.lrc_bg_transparent;
+    if (j.autoplay !== undefined) document.getElementById('autoplay').checked = !!j.autoplay;
+  });
+}
+
+// ---- 加载与修改账号资料 ----
+function loadAccount() {
+  fetch('/api/account').then(r => r.json()).then(j => {
     document.getElementById('acctUsername').value = j.username || '';
     document.getElementById('acctEmail').value = j.email || '';
     document.getElementById('acctAv').textContent = (j.username || '?').charAt(0).toUpperCase();
   });
 }
-document.getElementById('btnAccount').onclick = function(){
-  var m = document.getElementById('msgAccount'); m.className = 'msg';
-  var body = {
+
+document.getElementById('btnAccount').onclick = function() {
+  const body = {
     username: document.getElementById('acctUsername').value.trim(),
     email: document.getElementById('acctEmail').value.trim()
   };
-  var np = document.getElementById('acctNewPw').value;
-  if(np){
+  const np = document.getElementById('acctNewPw').value;
+  if (np) {
     body.new_password = np;
     body.old_password = document.getElementById('acctOldPw').value;
   }
-  fetch('/api/account', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)})
-  .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
-  .then(function(res){
-    if(res.ok){
-      m.textContent = '已保存'; m.className = 'msg';
+
+  fetch('/api/account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => r.json().then(j => ({ ok: r.ok, j })))
+  .then(res => {
+    if (res.ok) {
+      showToast('账号信息保存成功', 'success');
       document.getElementById('acctOldPw').value = '';
       document.getElementById('acctNewPw').value = '';
       loadAccount();
     } else {
-      m.className = 'msg err';
-      var map = {username_invalid:'用户名无效', email_invalid:'邮箱格式不对', username_taken:'用户名已存在', password_short:'新密码至少6位', old_password_wrong:'当前密码错误'};
-      m.textContent = map[res.j.error] || res.j.error || '保存失败';
+      const map = {
+        username_invalid: '用户名格式无效',
+        email_invalid: '邮箱格式不对',
+        username_taken: '该用户名已被占用',
+        password_short: '新密码长度至少 6 位',
+        old_password_wrong: '当前旧密码验证错误'
+      };
+      showToast(map[res.j.error] || res.j.error || '修改失败', 'error');
     }
-    setTimeout(function(){ m.textContent=''; }, 3000);
   });
 };
 
-// ---- 明暗主题切换（后台 UI 主题，持久化到 localStorage）----
-function applyUiTheme(dark){
-  if(dark){
-    document.body.classList.add('dark');
-  } else {
-    document.body.classList.remove('dark');
-  }
-  var btn = document.getElementById('themeToggle');
-  if(btn) btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
-  try{ localStorage.setItem('yp_admin_theme', dark ? 'dark' : 'light'); }catch(e){}
-}
-var btnTheme = document.getElementById('themeToggle');
-if(btnTheme){
-  btnTheme.onclick = function(){
-    var isDark = !document.body.classList.contains('dark');
-    applyUiTheme(isDark);
-  };
-}
-(function initTheme(){
-  var saved = null;
-  try{ saved = localStorage.getItem('yp_admin_theme'); }catch(e){}
-  applyUiTheme(saved === 'dark');
-})();
-
+// ---- 初始化执行 ----
+document.getElementById('embedCode').textContent = `<script src="${location.origin}/player.js"></` + `script>`;
+loadSongs();
+loadSettings();
 loadAccount();
-load();
 </script>
 </body>
 </html>
