@@ -26,7 +26,10 @@
 </head>
 <body>
 <div class="wrap">
-  <button id="themeToggle" style="float:right;background:rgba(0,0,0,.06);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--fg)">🌙 暗色</button>
+  <div style="float:right;display:flex;gap:8px;align-items:center">
+    <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" style="background:rgba(0,0,0,.06);padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--fg);font-size:13px;display:inline-flex;align-items:center;gap:4px">⭐ GitHub</a>
+    <button id="themeToggle" style="background:rgba(0,0,0,.06);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--fg);font-size:13px">🌙 暗色</button>
+  </div>
   <h1>有云转晴播放器</h1>
   <p>这是一个可以自己部署的网页音乐播放器。左下角就是播放器本体——它不是写死在这个页面里的，而是通过一行脚本嵌入进来的，你自己的任何网页都能这样嵌。</p>
 
@@ -44,14 +47,22 @@
 <script src="/player.js"></script>
 <script>
 function applyUiTheme(dark){
-  document.body.classList.toggle('dark', dark);
+  if(dark){
+    document.body.classList.add('dark');
+  } else {
+    document.body.classList.remove('dark');
+  }
   var btn = document.getElementById('themeToggle');
   if(btn) btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
   try{ localStorage.setItem('yp_ui_theme', dark ? 'dark' : 'light'); }catch(e){}
 }
-document.getElementById('themeToggle').onclick = function(){
-  applyUiTheme(!document.body.classList.contains('dark'));
-};
+var btnTheme = document.getElementById('themeToggle');
+if(btnTheme){
+  btnTheme.onclick = function(){
+    var isDark = !document.body.classList.contains('dark');
+    applyUiTheme(isDark);
+  };
+}
 (function initTheme(){
   var saved = null;
   try{ saved = localStorage.getItem('yp_ui_theme'); }catch(e){}

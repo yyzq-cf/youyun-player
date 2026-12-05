@@ -55,6 +55,7 @@
 <body>
 <header>
   <h1>有云转晴播放器 · 后台</h1><span class="sp"></span>
+  <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="theme-btn" style="display:inline-flex;align-items:center;gap:4px">⭐ GitHub</a>
   <button class="theme-btn" id="themeToggle" title="切换明暗主题">🌙 暗色</button>
   <a href="/" target="_blank">打开前台</a>
   <a href="/admin/logout">退出登录</a>
@@ -318,7 +319,11 @@ document.getElementById('btnAccount').onclick = function(){
 
 // ---- 明暗主题切换（后台 UI 主题，持久化到 localStorage）----
 function applyUiTheme(dark){
-  document.body.classList.toggle('dark', dark);
+  if(dark){
+    document.body.classList.add('dark');
+  } else {
+    document.body.classList.remove('dark');
+  }
   var btn = document.getElementById('themeToggle');
   if(btn) btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
   try{ localStorage.setItem('yp_admin_theme', dark ? 'dark' : 'light'); }catch(e){}
@@ -326,7 +331,8 @@ function applyUiTheme(dark){
 var btnTheme = document.getElementById('themeToggle');
 if(btnTheme){
   btnTheme.onclick = function(){
-    applyUiTheme(!document.body.classList.contains('dark'));
+    var isDark = !document.body.classList.contains('dark');
+    applyUiTheme(isDark);
   };
 }
 (function initTheme(){
