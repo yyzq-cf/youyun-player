@@ -68,9 +68,3 @@ jobs:
           TAG=v$(date +%Y%m%d)-1
           echo "tag=$TAG" >> $GITHUB_ENV
           gh release create "$TAG" --title "$TAG" --generate-release-notes || true
-
-      - name: Upload Release
-        uses: actions/upload-release-asset@v1
-        with:
-          upload_url: ${{ github.server_url }}/repos/${{ github.repository }}/releases/${{ env.tag }}/assets?name=release.tar.gz
-          file: /dev/null
