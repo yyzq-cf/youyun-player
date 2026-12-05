@@ -143,14 +143,18 @@ POSITIONS = ("bl", "br", "tl", "tr")
 
 @app.route("/api/config")
 def api_config():
+    bg_img = get_setting("bg_image", "")
+    if not bg_img:
+        bg_img = "https://picsum.photos/800/600"
     return jsonify({"name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "auth_enabled": is_auth_enabled(),
-                    "bg_image": get_setting("bg_image", ""),
+                    "bg_image": bg_img,
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
                     "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1"})
@@ -393,7 +397,9 @@ def admin_settings():
             except (TypeError, ValueError):
                 pass
         if "lrc_color" in data:
-            set_setting("lrc_color", str(data["lrc_color"])[:20])
+            set_setting("lrc_color", str(data["lrc_color"])[:100])
+        if "lrc_bold" in data:
+            set_setting("lrc_bold", "1" if data["lrc_bold"] else "0")
         if "lrc_bg_transparent" in data:
             set_setting("lrc_bg_transparent", "1" if data["lrc_bg_transparent"] else "0")
         if "position" in data and data["position"] in POSITIONS:
@@ -408,6 +414,7 @@ def admin_settings():
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
                     "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1"})

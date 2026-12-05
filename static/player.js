@@ -33,6 +33,7 @@
 #yy-player .cov img{width:100%;height:100%;object-fit:cover;display:none;border-radius:50%}
 #yy-player .cov.spin svg{animation:yyrot 6s linear infinite}
 #yy-player .cov.spin img{animation:yyrot 9s linear infinite}
+#yy-tab.spin svg{animation:yyrot 4s linear infinite}
 @keyframes yyrot{to{transform:rotate(360deg)}}
 #yy-player .inf{flex:1;min-width:0}
 #yy-player .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -140,13 +141,27 @@
     tab.style.background = t["--yy-accent"];
   }
   applyTheme("dark");
-  // 歌词条自定义样式(字体大小/颜色/背景透明), 在 applyTheme 之后调用覆盖默认值
-  var lrcFontSize = 14, lrcColor = "", lrcTransparent = false;
+  // 歌词条自定义样式(字体大小/颜色/加粗/背景透明), 在 applyTheme 之后调用覆盖默认值
+  var lrcFontSize = 14, lrcColor = "", lrcBold = false, lrcTransparent = false;
   function applyLrcStyle() {
     bar.style.fontSize = lrcFontSize + "px";
-    if (lrcColor) bar.style.color = lrcColor;
+    bar.style.fontWeight = lrcBold ? "bold" : "normal";
+    if (lrcColor) {
+      if (lrcColor.indexOf("gradient") !== -1) {
+        bar.style.backgroundImage = lrcColor;
+        bar.style.webkitBackgroundClip = "text";
+        bar.style.webkitTextFillColor = "transparent";
+      } else {
+        bar.style.backgroundImage = "none";
+        bar.style.webkitBackgroundClip = "initial";
+        bar.style.webkitTextFillColor = "initial";
+        bar.style.color = lrcColor;
+      }
+    }
     if (lrcTransparent) {
-      bar.style.background = "transparent";
+      if (!lrcColor || lrcColor.indexOf("gradient") === -1) {
+        bar.style.background = "transparent";
+      }
       bar.style.backdropFilter = "none";
       bar.style.borderTop = "none";
       bar.style.boxShadow = "none";
@@ -307,8 +322,8 @@
       }
     }
   };
-  au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); };
-  au.onpause = function () { $("yy-ico-play").style.display = ""; $("yy-ico-pause").style.display = "none"; $("yy-cov").classList.remove("spin"); };
+  au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
+  au.onpause = function () { $("yy-ico-play").style.display = ""; $("yy-ico-pause").style.display = "none"; $("yy-cov").classList.remove("spin"); tab.classList.remove("spin"); };
   au.onended = function () { next(true); };
   au.onerror = function () { if (idx >= 0) { $("yy-ar").textContent = "这首加载失败,自动跳下一首…"; setTimeout(function () { next(false); }, 900); } };
 
@@ -319,6 +334,7 @@
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
     if (c.lrc_font_size) lrcFontSize = c.lrc_font_size;
     if (c.lrc_color) lrcColor = c.lrc_color;
+    if (c.lrc_bold !== undefined) lrcBold = !!c.lrc_bold;
     if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
     applyLrcStyle();
     if (c.position) applyPos(c.position);
