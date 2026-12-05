@@ -91,10 +91,10 @@
     </div>
     <div class="ctl">
       <button id="yy-mode" title="播放模式:顺序播放">
-        <svg id="yy-ico-order" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H8.5A3.5 3.5 0 0 0 5 10.5v.5H3v-1A5.5 5.5 0 0 1 8.5 5H17V2zM5 13h2v.5A3.5 3.5 0 0 0 10.5 17H17v-3l4 4-4 4v-3h-6.5A5.5 5.5 0 0 1 5 13.5V13z" transform="scale(0.92)"/></svg>
-        <svg id="yy-ico-list" viewBox="0 0 24 24" style="display:none"><path d="M17 2l4 4-4 4V7H8.5A3.5 3.5 0 0 0 5 10.5v.5H3v-1A5.5 5.5 0 0 1 8.5 5H17V2zM5 13h2v.5A3.5 3.5 0 0 0 10.5 17H17v-3l4 4-4 4v-3h-6.5A5.5 5.5 0 0 1 5 13.5V13z" transform="scale(0.92)"/><text x="12" y="14" font-size="6.5" fill="currentColor" text-anchor="middle" font-weight="bold">1</text></svg>
+        <svg id="yy-ico-order" viewBox="0 0 24 24"><path d="M16.01 11H4v2h12.01v3L20 12l-3.99-4z"/></svg>
+        <svg id="yy-ico-list" viewBox="0 0 24 24" style="display:none"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
         <svg id="yy-ico-shuffle" viewBox="0 0 24 24" style="display:none"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
-        <svg id="yy-ico-one" viewBox="0 0 24 24" style="display:none"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="14" font-size="6.5" fill="currentColor" text-anchor="middle" font-weight="bold">1</text></svg>
+        <svg id="yy-ico-one" viewBox="0 0 24 24" style="display:none"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>
       </button>
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
@@ -140,6 +140,18 @@
     tab.style.background = t["--yy-accent"];
   }
   applyTheme("dark");
+  // 歌词条自定义样式(字体大小/颜色/背景透明), 在 applyTheme 之后调用覆盖默认值
+  var lrcFontSize = 14, lrcColor = "", lrcTransparent = false;
+  function applyLrcStyle() {
+    bar.style.fontSize = lrcFontSize + "px";
+    if (lrcColor) bar.style.color = lrcColor;
+    if (lrcTransparent) {
+      bar.style.background = "transparent";
+      bar.style.backdropFilter = "none";
+      bar.style.borderTop = "none";
+      bar.style.boxShadow = "none";
+    }
+  }
   function applyPos(p) {
     curPos = p;
     el.style.left = "auto"; el.style.right = "auto"; el.style.top = "auto"; el.style.bottom = "auto";
@@ -305,6 +317,10 @@
     if (c.theme) applyTheme(c.theme);
     if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
+    if (c.lrc_font_size) lrcFontSize = c.lrc_font_size;
+    if (c.lrc_color) lrcColor = c.lrc_color;
+    if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
+    applyLrcStyle();
     if (c.position) applyPos(c.position);
     if (c.autoplay) { autoWanted = true; attemptAuto(); }
   }).catch(function () {});

@@ -76,6 +76,14 @@
     </div>
     <div class="hint">背景图相关改动也要点上面的「保存设置」才生效（上传除外，上传完自动应用地址，仍需点保存确认浓度）。</div>
     <label style="margin-top:14px"><input type="checkbox" id="lrcBar" checked style="width:auto;margin-right:8px">网页底部歌词条（播放时在页面最下方显示当前歌词，跟随设置一起保存）</label>
+    <div class="row" style="margin-top:10px;align-items:end">
+      <div><label>歌词字号 <span id="lrcFontVal">14</span>px</label>
+        <input type="range" id="lrcFontSize" min="10" max="32" value="14" style="width:100%"></div>
+      <div><label>歌词颜色（留空=跟随主题）</label>
+        <input type="color" id="lrcColor" value="#ffffff" style="width:100%;height:38px;background:none;border:1px solid rgba(255,255,255,.12);border-radius:9px;cursor:pointer"></div>
+      <div style="flex:none;align-self:end"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap"><input type="checkbox" id="lrcTransparent" style="width:auto;margin:0">歌词背景透明</label></div>
+    </div>
+    <div class="hint">歌词条颜色/字号/透明背景跟随「保存设置」生效。透明背景会去掉歌词条底色和模糊效果，只保留文字。</div>
     <label style="margin-top:8px"><input type="checkbox" id="autoplay" style="width:auto;margin-right:8px">自动播放（打开网页自动开始播放第一首；浏览器拦截时，用户第一次点击页面就自动开播）</label>
     <div class="hint">嵌入代码（放到任意网页 &lt;/body&gt; 前）：<br>
     <code id="embedCode"></code></div>
@@ -196,10 +204,14 @@ document.getElementById('btnSetting').onclick = function(){
                           bg_image: document.getElementById('bgImage').value.trim(),
                           bg_dim: parseInt(document.getElementById('bgDim').value),
                           lrc_bar: document.getElementById('lrcBar').checked,
+                          lrc_font_size: parseInt(document.getElementById('lrcFontSize').value),
+                          lrc_color: document.getElementById('lrcColor').value,
+                          lrc_bg_transparent: document.getElementById('lrcTransparent').checked,
                           autoplay: document.getElementById('autoplay').checked)})})
   .then(function(){ var m=document.getElementById('msgSetting'); m.textContent='已保存'; setTimeout(function(){m.textContent='';},2500); });
 };
 document.getElementById('bgDim').oninput = function(){ document.getElementById('bgDimVal').textContent = this.value; };
+document.getElementById('lrcFontSize').oninput = function(){ document.getElementById('lrcFontVal').textContent = this.value; };
 document.getElementById('btnBgClear').onclick = function(){ document.getElementById('bgImage').value=''; };
 document.getElementById('btnBgUpload').onclick = function(){
   var f = document.getElementById('bgFile').files[0];
@@ -220,6 +232,9 @@ fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j
   document.getElementById('bgImage').value = j.bg_image || '';
   if(j.bg_dim !== undefined){ document.getElementById('bgDim').value = j.bg_dim; document.getElementById('bgDimVal').textContent = j.bg_dim; }
   if(j.lrc_bar !== undefined) document.getElementById('lrcBar').checked = !!j.lrc_bar;
+  if(j.lrc_font_size !== undefined){ document.getElementById('lrcFontSize').value = j.lrc_font_size; document.getElementById('lrcFontVal').textContent = j.lrc_font_size; }
+  if(j.lrc_color !== undefined && j.lrc_color){ document.getElementById('lrcColor').value = j.lrc_color; }
+  if(j.lrc_bg_transparent !== undefined) document.getElementById('lrcTransparent').checked = !!j.lrc_bg_transparent;
   if(j.autoplay !== undefined) document.getElementById('autoplay').checked = !!j.autoplay;
 });
 document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';

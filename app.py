@@ -133,6 +133,9 @@ def api_config():
                     "bg_image": get_setting("bg_image", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
+                    "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
+                    "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1"})
 
@@ -295,6 +298,15 @@ def admin_settings():
                 pass
         if "lrc_bar" in data:
             set_setting("lrc_bar", "1" if data["lrc_bar"] else "0")
+        if "lrc_font_size" in data:
+            try:
+                set_setting("lrc_font_size", str(max(10, min(32, int(data["lrc_font_size"])))))
+            except (TypeError, ValueError):
+                pass
+        if "lrc_color" in data:
+            set_setting("lrc_color", str(data["lrc_color"])[:20])
+        if "lrc_bg_transparent" in data:
+            set_setting("lrc_bg_transparent", "1" if data["lrc_bg_transparent"] else "0")
         if "position" in data and data["position"] in POSITIONS:
             set_setting("position", data["position"])
         if "autoplay" in data:
@@ -305,6 +317,9 @@ def admin_settings():
                     "bg_image": get_setting("bg_image", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
+                    "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
+                    "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1"})
 
