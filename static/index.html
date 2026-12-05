@@ -3,65 +3,232 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>有云转晴播放器 · 演示首页</title>
+<title>有云转晴播放器 · 现代网页音乐播放器</title>
 <style>
-  :root{
-    --bg:#f5f6fa;--fg:#1c2333;--sub:#5b6578;--dim:#98a0b3;
-    --card:#fff;--card-border:#e5e8ef;--text-yellow:#ffd479;--pre-bg:#f5f6fa;--pre-fg:#2c3e50;--link:#4da3ff;
+  :root {
+    --bg: #f8fafc;
+    --fg: #0f172a;
+    --sub: #475569;
+    --dim: #94a3b8;
+    --card: #ffffff;
+    --card-border: #e2e8f0;
+    --field: #f1f5f9;
+    --field-border: #cbd5e1;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --code-bg: #0f172a;
+    --code-fg: #38bdf8;
+    --shadow: 0 20px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.02);
   }
-  body.dark{
-    --bg:#0f1420;--fg:#e8eaf2;--sub:#9aa3b8;--dim:#68718a;
-    --card:rgba(255,255,255,.04);--card-border:rgba(255,255,255,.08);--text-yellow:#ffd479;--pre-bg:#0a0d14;--pre-fg:#a8e6a1;--link:#4da3ff;
+  body.dark {
+    --bg: #090d16;
+    --fg: #f1f5f9;
+    --sub: #94a3b8;
+    --dim: #64748b;
+    --card: #131c2e;
+    --card-border: #1e293b;
+    --field: #090d16;
+    --field-border: #334155;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --code-bg: #020617;
+    --code-fg: #38bdf8;
+    --shadow: 0 20px 25px -5px rgba(0,0,0,0.3);
   }
-  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;transition:background .2s,color .2s}
-  .wrap{max-width:760px;margin:0 auto;padding:64px 24px 160px}
-  h1{font-size:30px;margin:0 0 10px}
-  p{color:var(--sub);line-height:1.8}
-  code{background:rgba(0,0,0,.06);padding:2px 7px;border-radius:6px;font-size:13px;color:var(--text-yellow)}
-  .card{margin-top:28px;background:var(--card);border:1px solid var(--card-border);border-radius:14px;padding:20px 22px}
-  .card h2{font-size:17px;margin:0 0 10px}
-  pre{background:var(--pre-bg);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;color:var(--pre-fg)}
-  a{color:var(--link)}
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* 顶部导航 */
+  nav {
+    max-width: 900px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 24px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .logo {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+  }
+  .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    border: 0;
+    padding: 8px 16px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    line-height: 1.4;
+  }
+  .btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .btn.ghost { background: var(--card); color: var(--sub); border: 1px solid var(--card-border); }
+  .btn.ghost:hover { background: var(--field); color: var(--fg); }
+
+  /* 主体 Hero 区 */
+  .container { max-width: 900px; margin: 0 auto; width: 100%; padding: 20px 20px 100px; flex: 1; }
+  
+  .hero {
+    text-align: center;
+    padding: 40px 0 50px;
+  }
+  .hero h1 {
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 14px;
+    background: linear-gradient(135deg, var(--fg) 30%, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p {
+    font-size: 16px;
+    color: var(--sub);
+    max-width: 600px;
+    margin: 0 auto 28px;
+    line-height: 1.6;
+  }
+  .hero-btns { display: flex; justify-content: center; gap: 12px; }
+
+  /* 网格卡片区 */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 26px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .card p { font-size: 13.5px; color: var(--sub); line-height: 1.6; margin-bottom: 16px; }
+
+  pre {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 10px;
+    padding: 14px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-bottom: 14px;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+
+  /* 页脚 */
+  footer {
+    text-align: center;
+    padding: 24px;
+    font-size: 13px;
+    color: var(--dim);
+    border-top: 1px solid var(--card-border);
+    background: var(--card);
+  }
+  footer a { color: var(--sub); text-decoration: none; }
+  footer a:hover { color: var(--accent); }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div style="float:right;display:flex;gap:8px;align-items:center">
-    <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" style="background:rgba(0,0,0,.06);padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--fg);font-size:13px;display:inline-flex;align-items:center;gap:4px">⭐ GitHub</a>
-    <button id="themeToggle" style="background:rgba(0,0,0,.06);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--fg);font-size:13px">🌙 暗色</button>
-  </div>
-  <h1>有云转晴播放器</h1>
-  <p>这是一个可以自己部署的网页音乐播放器。左下角就是播放器本体——它不是写死在这个页面里的，而是通过一行脚本嵌入进来的，你自己的任何网页都能这样嵌。</p>
 
-  <div class="card">
-    <h2>嵌入到你的网页</h2>
-    <p>把下面这行加到任意网页的 <code>&lt;/body&gt;</code> 前即可（已自动按当前访问地址生成）：</p>
-    <pre id="embedCode">&lt;script src=".../player.js"&gt;&lt;/script&gt;</pre>
-    <button id="copyEmbed" style="background:#4da3ff;color:#fff;border:0;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">复制代码</button>
+<nav>
+  <a href="/" class="logo">🎵 有云转晴播放器</a>
+  <div class="nav-actions">
+    <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="btn ghost">⭐ GitHub</a>
+    <button class="btn ghost" id="themeToggle" title="切换明暗主题">🌙 暗色</button>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="hero">
+    <h1>让任何网页瞬间拥有专属音乐播放器</h1>
+    <p>轻量、优雅、支持自托管的网页音乐播放器。内置强大的管理后台、歌词同步、播放模式切换及多主题适配，一行脚本即可无缝嵌入。</p>
+    <div class="hero-btns">
+      <a href="/admin" class="btn">进入管理后台 ➔</a>
+      <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="btn ghost">查看源码</a>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>管理歌单</h2>
-    <p>打开 <a href="/admin">/admin</a> 登录后台，可以添加、编辑、删除、排序歌曲，歌曲可以填远程地址（比如 AList 直链），也可以直接上传 mp3 和歌词文件。</p>
+  <div class="grid">
+    <!-- 卡片 1: 嵌入代码 -->
+    <div class="card">
+      <div>
+        <h2>📦 快速嵌入</h2>
+        <p>将下方这行脚本复制并粘贴到任意网页的 <code>&lt;/body&gt;</code> 标签前即可（已自动适配你当前的访问域名）：</p>
+        <pre id="embedCode">&lt;script src="..."&gt;&lt;/script&gt;</pre>
+      </div>
+      <div>
+        <button id="copyEmbed" class="btn" style="width:100%;">复制嵌入代码</button>
+      </div>
+    </div>
+
+    <!-- 卡片 2: 功能特性 -->
+    <div class="card">
+      <div>
+        <h2>✨ 核心特性</h2>
+        <p>· <b>双源支持</b>：支持远程音频直链（如 AList）与服务器本地文件上传。<br>
+           · <b>歌词定制</b>：支持字号、颜色、渐变色、加粗及炫酷描边/发光效果。<br>
+           · <b>安全加固</b>：强制初始化向导、scrypt 密码哈希、TOTP 二步验证与暴力破解锁定。<br>
+           · <b>极速轻量</b>：纯原生 JS 编写，不依赖任何第三方前端框架，加载毫秒级。</p>
+      </div>
+      <div>
+        <a href="/admin" class="btn ghost" style="width:100%; text-align:center;">去后台添加歌曲</a>
+      </div>
+    </div>
   </div>
 </div>
+
+<footer>
+  <p>YouYun Player · 自托管网页音乐播放器 &nbsp;|&nbsp; <a href="/admin">管理后台</a></p>
+</footer>
+
 <script src="/player.js"></script>
 <script>
-// 动态生成嵌入代码(按当前访问地址 origin: 协议+域名+端口)
+// 1. 动态生成嵌入代码
 (function(){
-  var origin = location.origin;  // 反代后自动是反代域名, 直连则是 IP:端口
+  var origin = location.origin;
   var code = '<script src="' + origin + '/player.js"><' + '/script>';
-  var pre = document.getElementById('embedCode');
-  // 显示时转义 HTML, 避免 <script> 被浏览器解析
-  pre.textContent = code;
+  document.getElementById('embedCode').textContent = code;
 
   document.getElementById('copyEmbed').onclick = function(){
+    var b = this;
     var done = function(){
-      var b = document.getElementById('copyEmbed');
-      b.textContent = '✓ 已复制';
-      setTimeout(function(){ b.textContent = '复制代码'; }, 1800);
+      b.textContent = '✓ 复制成功';
+      b.style.background = '#10b981';
+      setTimeout(function(){ b.textContent = '复制嵌入代码'; b.style.background = ''; }, 2000);
     };
-    // 优先用现代剪贴板 API
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code).then(done).catch(function(){ legacyCopy(); });
     } else {
@@ -79,6 +246,7 @@
   };
 })();
 
+// 2. 主题切换
 function applyUiTheme(dark){
   if(dark){
     document.body.classList.add('dark');
