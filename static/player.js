@@ -371,10 +371,52 @@
     if (c.position) applyPos(c.position);
     if (c.autoplay) { autoWanted = true; attemptAuto(); }
   }).catch(function () {});
-  fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
-    SONGS = list || [];
-    $("yy-tab-list").textContent = "歌单(" + SONGS.length + ")";
-    buildList("");
-    songsReady = true; attemptAuto();
-  }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });
+
+  // 域名授权校验: 未授权则播放未授权语音并拒绝加载歌单
+  fetch(BASE + "/api/check-auth?host=" + encodeURIComponent(location.hostname))
+    .then(function (r) { return r.json(); })
+    .then(function (a) {
+      if (a.restricted && !a.authorized) {
+        // 未授权: 显示警示条 + 循环播放未授权语音, 不加载歌单
+        var warn = document.createElement("div");
+        warn.id = "yy-unauth";
+        warn.style.cssText = "position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:100000;"
+          + "background:#b91c1c;color:#fff;font-size:13px;padding:8px 18px;border-radius:8px 8px 0 0;"
+          + "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;";
+        warn.textContent = "⚠️ 本站未获授权使用此播放器";
+        document.body.appendChild(warn);
+        // 播放未授权语音(循环)
+        var ua = document.createElement("audio");
+        ua.src = BASE + (a.unauthorized_audio || "/uploads/unauthorized.mp3");
+        ua.loop = true;
+        ua.volume = 1.0;
+        ua.autoplay = true;
+        document.body.appendChild(ua);
+        var tryPlay = function () {
+          var p = ua.play();
+          if (p && p.catch) p.catch(function () {});
+        };
+        tryPlay();
+        ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+          document.addEventListener(ev, function () { if (ua.paused) tryPlay(); }, { once: true });
+        });
+        // 隐藏播放器主体和歌词条
+        el.style.display = "none";
+        bar.style.display = "none";
+        tab.style.display = "none";
+        return;
+      }
+      // 已授权或未限制: 正常加载歌单
+      loadPlaylist();
+    })
+    .catch(function () { loadPlaylist(); });
+
+  function loadPlaylist() {
+    fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
+      SONGS = list || [];
+      $("yy-tab-list").textContent = "歌单(" + SONGS.length + ")";
+      buildList("");
+      songsReady = true; attemptAuto();
+    }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });
+  }
 })();
