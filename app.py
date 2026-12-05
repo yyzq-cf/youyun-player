@@ -154,6 +154,9 @@ def api_config():
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
                     "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_font_family": get_setting("lrc_font_family", "inherit"),
+                    "lrc_glow_color": get_setting("lrc_glow_color", ""),
+                    "lrc_glow_size": int(get_setting("lrc_glow_size", "0") or 0),
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
@@ -398,6 +401,15 @@ def admin_settings():
                 pass
         if "lrc_color" in data:
             set_setting("lrc_color", str(data["lrc_color"])[:100])
+        if "lrc_font_family" in data:
+            set_setting("lrc_font_family", str(data["lrc_font_family"])[:40])
+        if "lrc_glow_color" in data:
+            set_setting("lrc_glow_color", str(data["lrc_glow_color"])[:20])
+        if "lrc_glow_size" in data:
+            try:
+                set_setting("lrc_glow_size", str(max(0, min(10, int(data["lrc_glow_size"])))))
+            except (TypeError, ValueError):
+                pass
         if "lrc_bold" in data:
             set_setting("lrc_bold", "1" if data["lrc_bold"] else "0")
         if "lrc_bg_transparent" in data:
@@ -414,6 +426,9 @@ def admin_settings():
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
                     "lrc_color": get_setting("lrc_color", ""),
+                    "lrc_font_family": get_setting("lrc_font_family", "inherit"),
+                    "lrc_glow_color": get_setting("lrc_glow_color", ""),
+                    "lrc_glow_size": int(get_setting("lrc_glow_size", "0") or 0),
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),

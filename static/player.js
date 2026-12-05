@@ -141,11 +141,27 @@
     tab.style.background = t["--yy-accent"];
   }
   applyTheme("dark");
-  // 歌词条自定义样式(字体大小/颜色/加粗/背景透明), 在 applyTheme 之后调用覆盖默认值
+  // 歌词条自定义样式(字体大小/颜色/加粗/背景透明/字体族/描边发光)
   var lrcFontSize = 14, lrcColor = "", lrcBold = false, lrcTransparent = false;
+  var lrcFontFamily = "inherit", lrcGlowColor = "", lrcGlowSize = 0;
+
   function applyLrcStyle() {
     bar.style.fontSize = lrcFontSize + "px";
     bar.style.fontWeight = lrcBold ? "bold" : "normal";
+    bar.style.fontFamily = lrcFontFamily === "inherit" ? "" : lrcFontFamily;
+
+    // 描边/发光效果 (通过多重阴影实现实体包围)
+    if (lrcGlowColor && lrcGlowSize > 0) {
+      var s = lrcGlowSize;
+      var c = lrcGlowColor;
+      bar.style.textShadow = 
+        `${s}px 0 0 ${c}, -${s}px 0 0 ${c}, 0 ${s}px 0 ${c}, 0 -${s}px 0 ${c}, ` +
+        `${s}px ${s}px 0 ${c}, -${s}px -${s}px 0 ${c}, ${s}px -${s}px 0 ${c}, -${s}px ${s}px 0 ${c}, ` +
+        `0 0 ${s*2}px ${c}`;
+    } else {
+      bar.style.textShadow = "none";
+    }
+
     if (lrcColor) {
       if (lrcColor.indexOf("gradient") !== -1) {
         bar.style.backgroundImage = lrcColor;
@@ -334,6 +350,9 @@
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
     if (c.lrc_font_size) lrcFontSize = c.lrc_font_size;
     if (c.lrc_color) lrcColor = c.lrc_color;
+    if (c.lrc_font_family) lrcFontFamily = c.lrc_font_family;
+    if (c.lrc_glow_color) lrcGlowColor = c.lrc_glow_color;
+    if (c.lrc_glow_size !== undefined) lrcGlowSize = parseInt(c.lrc_glow_size);
     if (c.lrc_bold !== undefined) lrcBold = !!c.lrc_bold;
     if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
     applyLrcStyle();

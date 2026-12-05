@@ -445,15 +445,34 @@
           <input type="range" id="lrcFontSize" min="10" max="32" value="14" oninput="document.getElementById('lrcFontVal').textContent=this.value">
         </div>
         <div class="form-group">
-          <label>歌词字体颜色</label>
-          <input type="color" id="lrcColor" value="#ffffff" style="height: 38px; padding: 2px; cursor: pointer;">
+          <label>歌词颜色/渐变</label>
+          <input type="text" id="lrcColor" placeholder="HEX(#ff3b30) 或 渐变字符串">
         </div>
-        <div class="form-group" style="flex:none; padding-bottom: 8px;">
-          <label class="checkbox-label">
-            <input type="checkbox" id="lrcBold"> 歌词文字加粗
-          </label>
+        <div class="form-group">
+          <label>字体</label>
+          <select id="lrcFontFamily">
+            <option value="inherit">系统默认</option>
+            <option value="serif">宋体</option>
+            <option value="cursive">楷体</option>
+            <option value="sans-serif">黑体</option>
+            <option value="monospace">等宽</option>
+          </select>
         </div>
-        <div class="form-group" style="flex:none; padding-bottom: 8px;">
+      </div>
+      <div class="form-row" style="align-items: flex-end;">
+        <div class="form-group">
+          <label>描边/发光颜色</label>
+          <input type="color" id="lrcGlowColor" value="#000000" style="height:38px; padding:2px; cursor:pointer;">
+        </div>
+        <div class="form-group">
+          <label>描边宽度: <span id="lrcGlowVal">0</span>px</label>
+          <input type="range" id="lrcGlowSize" min="0" max="10" value="0" oninput="document.getElementById('lrcGlowVal').textContent=this.value">
+        </div>
+        <div class="form-group" style="padding-bottom: 8px;">
+          <label class="checkbox-label"><input type="checkbox" id="lrcBold"> 文字加粗</label>
+          <label class="checkbox-label" style="margin-top:8px"><input type="checkbox" id="lrcTransparent"> 背景透明</label>
+        </div>
+      </div>
           <label class="checkbox-label">
             <input type="checkbox" id="lrcTransparent"> 歌词背景完全透明
           </label>
