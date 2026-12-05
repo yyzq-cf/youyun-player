@@ -68,7 +68,9 @@
 #yy-player .lrc{overflow-y:auto;padding:12px 16px 16px;text-align:center;max-height:262px}
 #yy-player .lrc div{padding:4px 0;color:var(--yy-sub);font-size:13.5px;line-height:1.5;cursor:pointer}
 #yy-player .lrc div.act{color:var(--yy-fg);font-weight:600;font-size:15px}
-#yy-player .lrc .none{color:var(--yy-dim);cursor:default}`;
+#yy-player .lrc .none{color:var(--yy-dim);cursor:default}
+#yy-player .toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;font-size:12px;padding:5px 14px;border-radius:20px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:2}
+#yy-player .toast.show{opacity:1}`;
   var st = document.createElement("style");
   st.textContent = css;
   document.head.appendChild(st);
@@ -88,7 +90,12 @@
       </div>
     </div>
     <div class="ctl">
-      <button id="yy-mode" title="播放模式:顺序"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H8.5A3.5 3.5 0 0 0 5 10.5v.5H3v-1A5.5 5.5 0 0 1 8.5 5H17V2zM5 13h2v.5A3.5 3.5 0 0 0 10.5 17H17v-3l4 4-4 4v-3h-6.5A5.5 5.5 0 0 1 5 13.5V13z" transform="scale(0.92)"/></svg></button>
+      <button id="yy-mode" title="播放模式:顺序播放">
+        <svg id="yy-ico-order" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H8.5A3.5 3.5 0 0 0 5 10.5v.5H3v-1A5.5 5.5 0 0 1 8.5 5H17V2zM5 13h2v.5A3.5 3.5 0 0 0 10.5 17H17v-3l4 4-4 4v-3h-6.5A5.5 5.5 0 0 1 5 13.5V13z" transform="scale(0.92)"/></svg>
+        <svg id="yy-ico-list" viewBox="0 0 24 24" style="display:none"><path d="M17 2l4 4-4 4V7H8.5A3.5 3.5 0 0 0 5 10.5v.5H3v-1A5.5 5.5 0 0 1 8.5 5H17V2zM5 13h2v.5A3.5 3.5 0 0 0 10.5 17H17v-3l4 4-4 4v-3h-6.5A5.5 5.5 0 0 1 5 13.5V13z" transform="scale(0.92)"/><text x="12" y="14" font-size="6.5" fill="currentColor" text-anchor="middle" font-weight="bold">1</text></svg>
+        <svg id="yy-ico-shuffle" viewBox="0 0 24 24" style="display:none"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+        <svg id="yy-ico-one" viewBox="0 0 24 24" style="display:none"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="14" font-size="6.5" fill="currentColor" text-anchor="middle" font-weight="bold">1</text></svg>
+      </button>
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
@@ -221,9 +228,13 @@
   function next(auto) {
     if (!SONGS.length) return;
     if (idx < 0) return play(0);
-    if (auto && mode === 2) { au.currentTime = 0; au.play(); return; }
-    if (mode === 1) return play(Math.floor(Math.random() * SONGS.length));
-    play((idx + 1) % SONGS.length);
+    // mode: 0=顺序播放(播完停止) 1=列表循环 2=随机播放 3=单曲循环
+    if (auto && mode === 3) { au.currentTime = 0; au.play(); return; }
+    if (mode === 2) return play(Math.floor(Math.random() * SONGS.length));
+    if (mode === 1) return play((idx + 1) % SONGS.length);
+    // 顺序播放: 不是最后一首就下一首, 是最后一首则停止(回到第一首暂停)
+    if (idx + 1 < SONGS.length) return play(idx + 1);
+    play(0); au.pause();
   }
   $("yy-play").onclick = function () {
     if (idx < 0) { el.classList.add("open"); if (SONGS.length) play(0); return; }
@@ -231,11 +242,36 @@
   };
   $("yy-next").onclick = function () { next(false); };
   $("yy-prev").onclick = function () { if (idx >= 0) play((idx - 1 + SONGS.length) % SONGS.length); };
+  var MODE_META = [
+    { name: "顺序播放", ico: "yy-ico-order" },
+    { name: "列表循环", ico: "yy-ico-list" },
+    { name: "随机播放", ico: "yy-ico-shuffle" },
+    { name: "单曲循环", ico: "yy-ico-one" }
+  ];
+  function renderMode() {
+    var m = MODE_META[mode];
+    $("yy-mode").title = "播放模式:" + m.name;
+    $("yy-mode").classList.toggle("on", mode !== 0);
+    ["yy-ico-order", "yy-ico-list", "yy-ico-shuffle", "yy-ico-one"].forEach(function (id) {
+      $(id).style.display = (id === m.ico) ? "" : "none";
+    });
+  }
+  var toastEl = document.createElement("div");
+  toastEl.className = "toast";
+  el.appendChild(toastEl);
+  var toastTimer = null;
+  function showToast(t) {
+    toastEl.textContent = t;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1200);
+  }
   $("yy-mode").onclick = function () {
-    mode = (mode + 1) % 3;
-    this.classList.toggle("on", mode !== 0);
-    this.title = "播放模式:" + ["顺序", "随机", "单曲循环"][mode];
+    mode = (mode + 1) % 4;
+    renderMode();
+    showToast(MODE_META[mode].name);
   };
+  renderMode();
   $("yy-panel").onclick = function () { el.classList.toggle("open"); };
   $("yy-hide").onclick = function () { el.style.display = "none"; tab.style.display = "flex"; };
   tab.onclick = function () { tab.style.display = "none"; el.style.display = ""; };
