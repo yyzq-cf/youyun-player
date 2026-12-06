@@ -272,9 +272,19 @@ if(btnTheme){
   applyUiTheme(saved === 'dark');
 })();
 
-// 3. 页脚版本号
+// 3. 页脚版本号与 Logo
 fetch('/api/config').then(function(r){ return r.json(); }).then(function(j){
   if(j.version) document.getElementById('verText').textContent = j.version;
+  if(j.logo_wide) {
+    var logoEl = document.querySelector('.logo');
+    if (logoEl) {
+      logoEl.innerHTML = '<img src="' + j.logo_wide + '" style="height:28px; vertical-align:middle; border-radius:4px; margin-right:6px;"> ' + (j.name || '有云转晴播放器');
+    }
+  }
+  if(j.logo_square) {
+    var iconEl = document.querySelector('link[rel="icon"]');
+    if (iconEl) iconEl.href = j.logo_square;
+  }
 }).catch(function(){});
 </script>
 </body>

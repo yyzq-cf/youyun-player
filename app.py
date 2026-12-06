@@ -664,6 +664,10 @@ def admin_settings():
             set_setting("bg_image", str(data["bg_image"])[:500])
         if "bg_default" in data:
             set_setting("bg_default", str(data["bg_default"])[:500])
+        if "logo_square" in data:
+            set_setting("logo_square", str(data["logo_square"])[:500])
+        if "logo_wide" in data:
+            set_setting("logo_wide", str(data["logo_wide"])[:500])
         if "bg_dim" in data:
             try:
                 set_setting("bg_dim", str(max(0, min(85, int(data["bg_dim"])))))
@@ -725,20 +729,25 @@ def admin_settings():
                     "allowed_domains": get_setting("allowed_domains", "")})
 
 
-@app.route("/api/admin/bg-upload", methods=["POST"])
+@app.route("/api/admin/logo-upload", methods=["POST"])
 @login_required
-def admin_bg_upload():
-    f = request.files.get("bg_file")
+def admin_logo_upload():
+    f = request.files.get("logo_file")
+    kind = request.form.get("kind", "square")  # square 或 wide
     if not f or not f.filename:
         return jsonify({"error": "没有文件"}), 400
     ext = os.path.splitext(f.filename)[1].lower()
-    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
-        return jsonify({"error": "只支持 jpg/png/webp/gif 图片"}), 400
-    name = "bg-" + secrets.token_hex(6) + ext
+    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".ico"):
+        return jsonify({"error": "只支持常用图片格式"}), 400
+    name = f"logo-{kind}-" + secrets.token_hex(6) + ext
     f.save(os.path.join(UPLOAD_DIR, name))
     path = "/uploads/" + name
-    set_setting("bg_image", path)
-    return jsonify({"bg_image": path})
+    if kind == "wide":
+        set_setting("logo_wide", path)
+        return jsonify({"logo_wide": path})
+    else:
+        set_setting("logo_square", path)
+        return jsonify({"logo_square": path})
 
 
 @app.route("/api/admin/import", methods=["POST"])

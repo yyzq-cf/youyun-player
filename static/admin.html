@@ -478,6 +478,24 @@
           </select>
         </div>
       </div>
+      <div class="form-row" style="margin-top:10px;">
+        <div class="form-group">
+          <label>方形 Logo (网页 Favicon / 缩略图)</label>
+          <input type="text" id="logoSquare" placeholder="/logo-square.jpg (留空使用默认)">
+          <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
+            <input type="file" id="fileLogoSquare" accept="image/*" style="font-size:12px;">
+            <button type="button" class="btn ghost sm" id="btnUploadLogoSquare">上传方形</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>横向 Logo (顶部导航栏卡片 Logo)</label>
+          <input type="text" id="logoWide" placeholder="/logo-wide.jpg (留空使用默认)">
+          <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
+            <input type="file" id="fileLogoWide" accept="image/*" style="font-size:12px;">
+            <button type="button" class="btn ghost sm" id="btnUploadLogoWide">上传横向</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -991,6 +1009,8 @@ document.getElementById('btnSetting').onclick = function() {
     site_name: document.getElementById('siteName').value.trim(),
     theme: document.getElementById('themeSel').value,
     position: document.getElementById('posSel').value,
+    logo_square: document.getElementById('logoSquare').value.trim(),
+    logo_wide: document.getElementById('logoWide').value.trim(),
     bg_image: document.getElementById('bgImage').value.trim(),
     bg_default: document.getElementById('bgDefault').value.trim(),
     bg_dim: parseInt(document.getElementById('bgDim').value),
@@ -1017,7 +1037,30 @@ document.getElementById('btnSetting').onclick = function() {
   });
 };
 
-// 背景图上传与清理
+// Logo 上传
+function uploadLogo(kind) {
+  const f = document.getElementById(kind === 'wide' ? 'fileLogoWide' : 'fileLogoSquare').files[0];
+  if (!f) return showToast('请先选择图片文件', 'error');
+  const fd = new FormData();
+  fd.append('logo_file', f);
+  fd.append('kind', kind);
+  fetch('/api/admin/logo-upload', { method: 'POST', body: fd })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(res => {
+      if (res.ok) {
+        if (kind === 'wide') {
+          document.getElementById('logoWide').value = res.j.logo_wide;
+        } else {
+          document.getElementById('logoSquare').value = res.j.logo_square;
+        }
+        showToast('Logo 上传成功，点击保存设置即可生效！', 'success');
+      } else {
+        showToast('上传失败: ' + (res.j.error || '未知错误'), 'error');
+      }
+    });
+}
+document.getElementById('btnUploadLogoSquare').onclick = () => uploadLogo('square');
+document.getElementById('btnUploadLogoWide').onclick = () => uploadLogo('wide');
 document.getElementById('btnBgClear').onclick = function() {
   document.getElementById('bgImage').value = '';
   showToast('已清除背景图片地址，保存后生效', 'info');
@@ -1047,6 +1090,8 @@ function loadSettings() {
     document.getElementById('siteName').value = j.site_name || '';
     if (j.theme) document.getElementById('themeSel').value = j.theme;
     if (j.position) document.getElementById('posSel').value = j.position;
+    if (j.logo_square !== undefined) document.getElementById('logoSquare').value = j.logo_square || '';
+    if (j.logo_wide !== undefined) document.getElementById('logoWide').value = j.logo_wide || '';
     document.getElementById('bgImage').value = j.bg_image || '';
     if (j.bg_default !== undefined) document.getElementById('bgDefault').value = j.bg_default || '';
     if (j.bg_dim !== undefined) {
