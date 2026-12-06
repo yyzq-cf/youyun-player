@@ -33,9 +33,23 @@ UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "app.db")
 SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
-# 版本号:优先取环境变量(CI 构建时注入 git tag/日期), 兜底用启动日期
-VERSION = os.environ.get("APP_VERSION", "") or os.environ.get(
-    "VERSION", "") or ("v" + datetime.datetime.now().strftime("%Y%m%d"))
+# 版本号:优先读构建时写入的 VERSION 文件(固定不变), 其次环境变量, 最后兜底启动时间
+def _detect_version():
+    for p in (os.path.join(BASE, "VERSION"), "/app/VERSION"):
+        try:
+            if os.path.exists(p):
+                v = open(p, encoding="utf-8").read().strip()
+                if v:
+                    return v
+        except Exception:
+            pass
+    v = os.environ.get("APP_VERSION", "") or os.environ.get("VERSION", "")
+    if v:
+        return v
+    return "v" + datetime.datetime.now().strftime("%Y%m%d-%H%M")
+
+
+VERSION = _detect_version()
 # 本地音乐库目录:挂载的自定义目录,一键扫描从这里递归读取
 MUSIC_DIR = os.environ.get("MUSIC_DIR", "")
 AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".wma", ".opus", ".ape"}

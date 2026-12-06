@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <title>后台管理 · 有云转晴播放器</title>
 <style>
   :root {
@@ -323,7 +323,7 @@
 
 <!-- 顶栏 Header -->
 <header>
-  <h1>🎵 有云转晴播放器 · 管理后台 <span class="ver-badge" id="verBadge">加载中…</span></h1>
+  <h1 id="adminTitle">🎵 有云转晴播放器 · 管理后台 <span class="ver-badge" id="verBadge">加载中…</span></h1>
   <span class="sp"></span>
   <div class="header-actions">
     <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="btn ghost sm">⭐ GitHub</a>
@@ -1361,9 +1361,17 @@ document.getElementById('btnCopyEmbed').onclick = function() {
   }
 };
 
-// 显示版本号
+// 显示版本号 + Logo
 fetch('/api/config').then(r => r.json()).then(j => {
   if (j.version) document.getElementById('verBadge').textContent = j.version;
+  if (j.logo_wide) {
+    var t = document.getElementById('adminTitle');
+    if (t) t.innerHTML = '<img src="' + j.logo_wide + '" style="height:26px;vertical-align:middle;border-radius:4px;margin-right:8px;"> ' + (j.name || '有云转晴播放器') + ' · 管理后台 <span class="ver-badge" id="verBadge">' + (j.version || '') + '</span>';
+  }
+  if (j.logo_square) {
+    var iconEl = document.querySelector('link[rel="icon"]');
+    if (iconEl) iconEl.href = j.logo_square;
+  }
 }).catch(() => { document.getElementById('verBadge').textContent = ''; });
 </script>
 </body>

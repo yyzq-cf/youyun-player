@@ -1,8 +1,10 @@
 FROM python:3.12-slim
 WORKDIR /app
 
-# 版本号:CI 构建时通过 --build-arg APP_VERSION 注入;本地构建则留空
+# 版本号:CI 构建时通过 --build-arg APP_VERSION 注入; 否则用构建时间(vYYYYMMDD-HHMM)
 ARG APP_VERSION=""
+RUN if [ -n "$APP_VERSION" ]; then echo "$APP_VERSION" > /app/VERSION; \
+    else date +v%Y%m%d-%H%M > /app/VERSION; fi
 ENV APP_VERSION=${APP_VERSION}
 
 # Install requirements first (pip cache will persist across builds)
