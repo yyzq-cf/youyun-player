@@ -608,10 +608,18 @@
     <div class="card">
       <div class="card-title">🛡️ 域名白名单授权</div>
       <p class="hint">只有白名单内的域名才能正常加载播放器；不在白名单的域名会被拦截，并循环播放未授权提示语音。<b>留空 = 不限制（任何域名都能用）</b>。</p>
+      <div style="margin-top:12px; padding:12px 14px; border:1px solid var(--card-border); border-radius:10px; background:var(--field);">
+        <p style="font-size:12.5px; color:var(--sub); line-height:1.7; margin:0;">
+          <b>匹配规则：</b><br>
+          • <b>精确匹配</b>：填 <code>ywsj365.com</code> 只授权主域本身，<u>不含子域名</u>；<br>
+          • <b>通配子域</b>：填 <code>*.ywsj365.com</code> 才匹配该域下<b>所有子域名</b>（如 <code>home.ywsj365.com</code>），但<u>不含主域本身</u>；<br>
+          • 想同时授权主域和所有子域 → 两行都填：<code>ywsj365.com</code> 和 <code>*.ywsj365.com</code>。
+        </p>
+      </div>
 
       <div class="form-group" style="margin-top:14px;">
         <label>批量添加域名（一行一个，或逗号分隔，可一次粘贴多个）</label>
-        <textarea id="domainInput" style="height:96px;" placeholder="music.itellyou.ccwu.cc&#10;home.ywsj365.com&#10;example.com"></textarea>
+        <textarea id="domainInput" style="height:96px;" placeholder="music.itellyou.ccwu.cc&#10;*.ywsj365.com&#10;example.com"></textarea>
       </div>
       <div style="text-align:right;">
         <button type="button" class="btn" id="btnAddDomain">＋ 批量添加</button>

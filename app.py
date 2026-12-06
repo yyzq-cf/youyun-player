@@ -256,7 +256,11 @@ def api_config():
 
 
 def _domain_authorized(host):
-    """判断域名是否在白名单。白名单为空 = 不限制(开放)。"""
+    """判断域名是否在白名单。白名单为空 = 不限制(开放)。
+    匹配规则:
+      - 精确条目(如 ywsj365.com)  → 只有 host 完全等于该域名才通过(不含子域)
+      - 通配条目(如 *.ywsj365.com) → 匹配该域名下的所有子域(home.xxx 等), 不含主域本身
+    """
     allowed = get_setting("allowed_domains", "").strip()
     if not allowed:
         return True
@@ -274,8 +278,15 @@ def _domain_authorized(host):
         d = d.split("/", 1)[0].split(":", 1)[0].strip()
         if not d:
             continue
-        if host == d or host.endswith("." + d):
-            return True
+        if d.startswith("*."):
+            # 通配: *.example.com 匹配 example.com 的所有子域(不含主域本身)
+            base = d[2:]
+            if base and host.endswith("." + base):
+                return True
+        else:
+            # 精确匹配: 必须完全相等
+            if host == d:
+                return True
     return False
 
 
