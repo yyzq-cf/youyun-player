@@ -439,21 +439,8 @@
           + "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;";
         warn.textContent = "⚠️ 本站未获授权使用此播放器";
         document.body.appendChild(warn);
-        // 播放未授权语音(循环)
-        var ua = document.createElement("audio");
-        ua.src = BASE + (a.unauthorized_audio || "/uploads/unauthorized.mp3");
-        ua.loop = true;
-        ua.volume = 1.0;
-        ua.autoplay = true;
-        document.body.appendChild(ua);
-        var tryPlay = function () {
-          var p = ua.play();
-          if (p && p.catch) p.catch(function () {});
-        };
-        tryPlay();
-        ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
-          document.addEventListener(ev, function () { if (ua.paused) tryPlay(); }, { once: true });
-        });
+        // 播放未授权语音(多级兜底): 音频文件 → 语音合成朗读 → Web Audio 蜂鸣
+        var unauthAudible = _playUnauthorizedAlert(a.unauthorized_audio || "/uploads/unauthorized.mp3");
         // 隐藏播放器主体和歌词条
         el.style.display = "none";
         bar.style.display = "none";
@@ -464,6 +451,84 @@
       loadPlaylist();
     })
     .catch(function () { loadPlaylist(); });
+
+  // 未授权警报: 优先音频文件, 失败则语音合成, 再失败则蜂鸣. 返回是否已安排声音
+  function _playUnauthorizedAlert(audioSrc) {
+    var alertText = "本站未获授权使用此播放器，请联系站长获取授权。";
+    var started = false;
+
+    // 兜底2: 语音合成朗读(loop 重播)
+    function speakFallback() {
+      try {
+        if (!("speechSynthesis" in window)) { beepFallback(); return; }
+        var say = function () {
+          var u = new SpeechSynthesisUtterance(alertText);
+          u.lang = "zh-CN"; u.rate = 1; u.volume = 1;
+          u.onend = function () { setTimeout(say, 1500); }; // 循环重播
+          window.speechSynthesis.speak(u);
+        };
+        say();
+        // 首次也可能被自动播放策略拦截, 用户交互后再次触发
+        ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+          document.addEventListener(ev, function () {
+            if (!window.speechSynthesis.speaking) say();
+          }, { once: true });
+        });
+      } catch (e) { beepFallback(); }
+    }
+
+    // 兜底3: Web Audio 蜂鸣警报(循环)
+    function beepFallback() {
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        var ctx = new AC();
+        var beep = function () {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = "square"; o.frequency.value = 880;
+          o.connect(g); g.connect(ctx.destination);
+          g.gain.setValueAtTime(0.15, ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+          o.start(); o.stop(ctx.currentTime + 0.4);
+        };
+        beep();
+        setInterval(beep, 1000); // 每秒响一次
+        ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+          document.addEventListener(ev, function () { if (ctx.state === "suspended") ctx.resume(); }, { once: true });
+        });
+      } catch (e) {}
+    }
+
+    // 兜底1: 音频文件
+    try {
+      var ua = document.createElement("audio");
+      ua.loop = true; ua.volume = 1.0; ua.autoplay = true;
+      var fellBack = false;
+      var doFallback = function () {
+        if (fellBack) return; fellBack = true;
+        try { ua.pause(); ua.src = ""; } catch (e) {}
+        speakFallback();
+      };
+      // 音频加载失败(404/网络错误) → 走语音合成兜底
+      ua.addEventListener("error", doFallback);
+      ua.src = BASE + audioSrc;
+      document.body.appendChild(ua);
+      var tryPlay = function () {
+        var p = ua.play();
+        if (p && p.catch) p.catch(function () { /* 自动播放被拦, 等用户交互 */ });
+      };
+      tryPlay();
+      // 兜底: 若 1.5 秒后音频仍未就绪(既没播放也没元数据) → 触发兜底
+      setTimeout(function () {
+        if (ua.readyState === 0 && !fellBack) doFallback();
+      }, 1500);
+      ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+        document.addEventListener(ev, function () { if (ua.paused && !fellBack) tryPlay(); }, { once: true });
+      });
+      started = true;
+    } catch (e) { speakFallback(); }
+    return started;
+  }
 
   function loadPlaylist() {
     fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {

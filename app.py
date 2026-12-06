@@ -228,6 +228,15 @@ def player_js():
 
 THEMES = ("dark", "light", "mint", "grape")
 POSITIONS = ("bl", "br", "tl", "tr")
+
+
+def _unauthorized_audio_path():
+    """未授权语音路径:优先用户上传到 uploads 的自定义语音, 否则用内置 static 语音。"""
+    if os.path.exists(os.path.join(UPLOAD_DIR, "unauthorized.mp3")):
+        return "/uploads/unauthorized.mp3"
+    return "/static/audio/unauthorized.mp3"
+
+
 @app.route("/api/config")
 def api_config():
     bg_img = get_setting("bg_image", "")
@@ -252,7 +261,7 @@ def api_config():
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
                     "allowed_domains": get_setting("allowed_domains", ""),
-                    "unauthorized_audio": "/uploads/unauthorized.mp3"})
+                    "unauthorized_audio": _unauthorized_audio_path()})
 
 
 def _domain_authorized(host):
@@ -317,7 +326,7 @@ def api_check_auth():
     return jsonify({"authorized": authorized,
                     "host": host,
                     "restricted": bool(allowed),
-                    "unauthorized_audio": "/uploads/unauthorized.mp3"})
+                    "unauthorized_audio": _unauthorized_audio_path()})
 
 
 @app.route("/api/playlist")
