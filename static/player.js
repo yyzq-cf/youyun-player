@@ -151,6 +151,7 @@
   // 歌词条自定义样式(字体大小/颜色/加粗/背景透明/字体族/描边发光)
   var lrcFontSize = 14, lrcColor = "", lrcBold = false, lrcTransparent = false;
   var lrcFontFamily = "inherit", lrcGlowColor = "", lrcGlowSize = 0;
+  var lrcKaraoke = true, lrcKaraokeSpeed = 180;
 
   function applyLrcStyle() {
     bar.style.fontSize = lrcFontSize + "px";
@@ -261,20 +262,42 @@
     }).join("") + "</span>";
     barCharIdx = -1;
   }
-  // 按当前行内进度计算唱到第几个字, 高亮该字
+  // 按「字数 × 每字速度」计算唱到第几个字(唱完即静止, 间奏不再空跳)
   function updateBarCharProgress(cur) {
+    if (!lrcKaraoke) { clearBarCharOn(); return; }
     var line = lrcLines[cur];
     var n = line.x.length;
     if (!n) return;
-    var nextT = (cur + 1 < lrcLines.length) ? lrcLines[cur + 1].t : (line.t + 6);
-    var dur = Math.max(0.5, nextT - line.t);
-    var prog = Math.max(0, Math.min(1, (au.currentTime - line.t) / dur));
+    // 演唱总时长 = 字数 × 每字速度(ms)
+    var singDur = (n * lrcKaraokeSpeed) / 1000;
+    var prog = Math.max(0, Math.min(1, (au.currentTime - line.t) / singDur));
     var idx = Math.min(n - 1, Math.floor(prog * n));
     if (idx === barCharIdx) return;
     barCharIdx = idx;
     var kids = bar.querySelectorAll(".c");
     for (var k = 0; k < kids.length; k++) kids[k].classList.toggle("on", k === idx);
   }
+  function clearBarCharOn() {
+    barCharIdx = -1;
+    var kids = bar.querySelectorAll(".c");
+    for (var k = 0; k < kids.length; k++) kids[k].classList.remove("on");
+  }
+  // rAF 驱动底部歌词条逐字动画(独立于 ontimeupdate 的 ~250ms 节流)
+  function karaokeLoop() {
+    if (!barOn || !lrcLines.length || au.paused) { requestAnimationFrame(karaokeLoop); return; }
+    var cur = -1;
+    for (var i = 0; i < lrcLines.length; i++) { if (au.currentTime >= lrcLines[i].t) cur = i; else break; }
+    if (cur >= 0 && lrcLines[cur]) {
+      if (cur !== barCur) {
+        barCur = cur;
+        bar.style.display = "block";
+        setBarChars(lrcLines[cur].x);
+      }
+      updateBarCharProgress(cur);
+    }
+    requestAnimationFrame(karaokeLoop);
+  }
+  requestAnimationFrame(karaokeLoop);
   function play(i) {
     idx = i; var s = SONGS[i];
     au.src = s.url.indexOf("http") === 0 ? s.url : BASE + s.url;
@@ -368,14 +391,6 @@
       var kids = $("yy-lrc").children;
       for (var j = 0; j < kids.length; j++) kids[j].classList.toggle("act", j === cur);
       if (cur >= 0 && kids[cur] && $("yy-lrc").style.display !== "none") kids[cur].scrollIntoView({ block: "center", behavior: "smooth" });
-      if (barOn && cur !== barCur) {
-        barCur = cur;
-        if (cur >= 0 && lrcLines[cur]) {
-          bar.style.display = "block";
-          setBarChars(lrcLines[cur].x);
-        }
-      }
-      if (barOn && cur >= 0 && lrcLines[cur]) updateBarCharProgress(cur);
     }
   };
   au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
@@ -395,6 +410,8 @@
     if (c.lrc_glow_size !== undefined) lrcGlowSize = parseInt(c.lrc_glow_size);
     if (c.lrc_bold !== undefined) lrcBold = !!c.lrc_bold;
     if (c.lrc_bg_transparent) lrcTransparent = c.lrc_bg_transparent;
+    if (c.lrc_karaoke !== undefined) lrcKaraoke = !!c.lrc_karaoke;
+    if (c.lrc_karaoke_speed) lrcKaraokeSpeed = parseInt(c.lrc_karaoke_speed) || 180;
     applyLrcStyle();
     var lbt = $("yy-lrcbar-toggle");
     if (lbt) { lbt.title = "歌词条:" + (barOn ? "开" : "关"); lbt.classList.toggle("on", barOn); }

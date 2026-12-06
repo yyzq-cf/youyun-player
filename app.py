@@ -222,6 +222,8 @@ def api_config():
                     "lrc_glow_size": int(get_setting("lrc_glow_size", "0") or 0),
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
+                    "lrc_karaoke": get_setting("lrc_karaoke", "1") == "1",
+                    "lrc_karaoke_speed": int(get_setting("lrc_karaoke_speed", "180") or 180),
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
                     "allowed_domains": get_setting("allowed_domains", ""),
@@ -648,6 +650,13 @@ def admin_settings():
             set_setting("lrc_bold", "1" if data["lrc_bold"] else "0")
         if "lrc_bg_transparent" in data:
             set_setting("lrc_bg_transparent", "1" if data["lrc_bg_transparent"] else "0")
+        if "lrc_karaoke" in data:
+            set_setting("lrc_karaoke", "1" if data["lrc_karaoke"] else "0")
+        if "lrc_karaoke_speed" in data:
+            try:
+                set_setting("lrc_karaoke_speed", str(max(80, min(600, int(data["lrc_karaoke_speed"])))))
+            except (TypeError, ValueError):
+                pass
         if "position" in data and data["position"] in POSITIONS:
             set_setting("position", data["position"])
         if "autoplay" in data:
@@ -667,6 +676,8 @@ def admin_settings():
                     "lrc_glow_size": int(get_setting("lrc_glow_size", "0") or 0),
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
+                    "lrc_karaoke": get_setting("lrc_karaoke", "1") == "1",
+                    "lrc_karaoke_speed": int(get_setting("lrc_karaoke_speed", "180") or 180),
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
                     "allowed_domains": get_setting("allowed_domains", "")})
