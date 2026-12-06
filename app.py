@@ -832,7 +832,8 @@ def _find_lrc(audio_path):
 
 
 def _scan_music_dir():
-    """递归扫描 MUSIC_DIR, 返回统计。进度写入 DATA_DIR/scan_progress.json。"""
+    """递归扫描 MUSIC_DIR, 返回统计。进度写入 DATA_DIR/scan_progress.json。
+    注意:后台线程执行, 无 Flask app context, 必须用独立 sqlite 连接而非 db()。"""
     progress_file = os.path.join(DATA_DIR, "scan_progress.json")
     def _set_progress(pct, msg, done=False):
         try:
@@ -842,66 +843,65 @@ def _scan_music_dir():
         except Exception:
             pass
 
-    # 先统计音频文件总数, 用于计算百分比
-    total = 0
-    audio_files = []
-    for root, dirs, files in os.walk(MUSIC_DIR):
-        for fn in sorted(files):
-            ext = os.path.splitext(fn)[1].lower()
-            if ext in AUDIO_EXTS:
-                audio_files.append(os.path.join(root, fn))
-    total = len(audio_files)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        # 先统计音频文件总数, 用于计算百分比
+        audio_files = []
+        for root, dirs, files in os.walk(MUSIC_DIR):
+            for fn in sorted(files):
+                ext = os.path.splitext(fn)[1].lower()
+                if ext in AUDIO_EXTS:
+                    audio_files.append(os.path.join(root, fn))
+        total = len(audio_files)
 
-    added = skipped = failed = 0
-    seen = {(r["title"], r["artist"]) for r in
-            db().execute("SELECT title,artist FROM songs").fetchall()}
-    mx = db().execute("SELECT COALESCE(MAX(sort),-1) FROM songs").fetchone()[0]
-    cover_dir = os.path.join(UPLOAD_DIR, "covers")
-    os.makedirs(cover_dir, exist_ok=True)
+        added = skipped = failed = 0
+        seen = {(r["title"], r["artist"]) for r in
+                conn.execute("SELECT title,artist FROM songs").fetchall()}
+        mx = conn.execute("SELECT COALESCE(MAX(sort),-1) FROM songs").fetchone()[0]
+        cover_dir = os.path.join(UPLOAD_DIR, "covers")
+        os.makedirs(cover_dir, exist_ok=True)
 
-    _set_progress(0, f"开始扫描，共发现 {total} 个音频文件", False)
+        _set_progress(0, f"开始扫描，共发现 {total} 个音频文件", False)
 
-    for idx, full in enumerate(audio_files):
-        fn = os.path.basename(full)
-        ext = os.path.splitext(fn)[1].lower()
-        # 相对路径用于 /music/<path> 访问
-        rel = os.path.relpath(full, MUSIC_DIR).replace(os.sep, "/")
-        try:
-            title, artist, album, cover_data = _extract_tags(full)
-            if not title:
-                title = os.path.splitext(fn)[0]
-            # 去重
-            if (title, artist) in seen:
-                skipped += 1
-            else:
-                seen.add((title, artist))
-                lrc = _find_lrc(full)
-                # 内嵌封面落盘
-                cover = ""
-                if cover_data:
-                    try:
-                        cname = "cover-" + secrets.token_hex(6) + ".jpg"
-                        with open(os.path.join(cover_dir, cname), "wb") as cf:
-                            cf.write(cover_data)
-                        cover = "/uploads/covers/" + cname
-                    except Exception:
-                        cover = ""
-                mx += 1
-                db().execute(
-                    "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    (title, artist, album, "/music/" + rel, lrc, cover, mx))
-                added += 1
-        except Exception:
-            failed += 1
-        # 更新进度
-        pct = int((idx + 1) / total * 100) if total else 100
-        _set_progress(pct, f"已处理 {idx + 1}/{total} · {os.path.basename(fn)}", False)
+        for idx, full in enumerate(audio_files):
+            fn = os.path.basename(full)
+            rel = os.path.relpath(full, MUSIC_DIR).replace(os.sep, "/")
+            try:
+                title, artist, album, cover_data = _extract_tags(full)
+                if not title:
+                    title = os.path.splitext(fn)[0]
+                if (title, artist) in seen:
+                    skipped += 1
+                else:
+                    seen.add((title, artist))
+                    lrc = _find_lrc(full)
+                    cover = ""
+                    if cover_data:
+                        try:
+                            cname = "cover-" + secrets.token_hex(6) + ".jpg"
+                            with open(os.path.join(cover_dir, cname), "wb") as cf:
+                                cf.write(cover_data)
+                            cover = "/uploads/covers/" + cname
+                        except Exception:
+                            cover = ""
+                    mx += 1
+                    conn.execute(
+                        "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) "
+                        "VALUES(?,?,?,?,?,?,?)",
+                        (title, artist, album, "/music/" + rel, lrc, cover, mx))
+                    added += 1
+            except Exception:
+                failed += 1
+            pct = int((idx + 1) / total * 100) if total else 100
+            _set_progress(pct, f"已处理 {idx + 1}/{total} · {fn}", False)
 
-    db().commit()
-    _set_progress(100, f"扫描完成：新增 {added}，跳过 {skipped}，失败 {failed}", True)
-    return {"added": added, "skipped": skipped, "failed": failed,
-            "total": total, "music_dir": MUSIC_DIR}
+        conn.commit()
+        _set_progress(100, f"扫描完成：新增 {added}，跳过 {skipped}，失败 {failed}", True)
+        return {"added": added, "skipped": skipped, "failed": failed,
+                "total": total, "music_dir": MUSIC_DIR}
+    finally:
+        conn.close()
 
 
 @app.route("/api/admin/scan", methods=["POST"])
