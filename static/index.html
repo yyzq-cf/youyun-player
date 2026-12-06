@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/favicon.png">
 <title>有云转晴播放器 · 现代网页音乐播放器</title>
 <style>
   :root {
@@ -211,7 +212,7 @@
 </div>
 
 <footer>
-  <p>YouYun Player · 自托管网页音乐播放器 &nbsp;|&nbsp; <a href="/admin">管理后台</a></p>
+  <p>YouYun Player · 自托管网页音乐播放器 &nbsp;|&nbsp; <a href="/admin">管理后台</a> &nbsp;|&nbsp; <span id="verText" style="opacity:.7;">v—</span></p>
 </footer>
 
 <script src="/player.js"></script>
@@ -269,6 +270,11 @@ if(btnTheme){
   try{ saved = localStorage.getItem('yp_ui_theme'); }catch(e){}
   applyUiTheme(saved === 'dark');
 })();
+
+// 3. 页脚版本号
+fetch('/api/config').then(function(r){ return r.json(); }).then(function(j){
+  if(j.version) document.getElementById('verText').textContent = j.version;
+}).catch(function(){});
 </script>
 </body>
 </html>

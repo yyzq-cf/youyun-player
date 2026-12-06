@@ -25,6 +25,7 @@ UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "app.db")
 SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
+VERSION = "v20261206-1"
 
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 
@@ -208,6 +209,7 @@ def api_config():
     if not bg_img:
         bg_img = "https://picsum.photos/800/600"
     return jsonify({"name": get_setting("site_name", SITE_NAME),
+                    "version": VERSION,
                     "theme": get_setting("theme", "dark"),
                     "auth_enabled": is_auth_enabled(),
                     "bg_image": bg_img,
@@ -221,7 +223,63 @@ def api_config():
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
-                    "autoplay": get_setting("autoplay", "0") == "1"})
+                    "autoplay": get_setting("autoplay", "0") == "1",
+                    "allowed_domains": get_setting("allowed_domains", ""),
+                    "unauthorized_audio": "/uploads/unauthorized.mp3"})
+
+
+def _domain_authorized(host):
+    """判断域名是否在白名单。白名单为空 = 不限制(开放)。"""
+    allowed = get_setting("allowed_domains", "").strip()
+    if not allowed:
+        return True
+    host = (host or "").lower().strip()
+    if not host:
+        return False
+    # 支持逗号/换行分隔, 每项支持裸域名或带端口
+    for d in allowed.replace("\n", ",").split(","):
+        d = d.strip().lower()
+        if not d:
+            continue
+        # 去掉可能的协议前缀和路径
+        if "://" in d:
+            d = d.split("://", 1)[1]
+        d = d.split("/", 1)[0].split(":", 1)[0].strip()
+        if not d:
+            continue
+        if host == d or host.endswith("." + d):
+            return True
+    return False
+
+
+@app.route("/api/check-auth")
+def api_check_auth():
+    """前端播放器校验当前页面域名是否获授权。
+    返回 {authorized: bool, domains: [...]}。用 Origin/Referer 判断。"""
+    host = None
+    origin = request.headers.get("Origin", "")
+    referer = request.headers.get("Referer", "")
+    if origin:
+        # Origin 形如 https://example.com:8080
+        try:
+            host = origin.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
+        except Exception:
+            host = None
+    if not host and referer:
+        try:
+            host = referer.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
+        except Exception:
+            host = None
+    # 允许显式传 host 参数(前端传 location.hostname)
+    q = request.args.get("host", "")
+    if q:
+        host = q
+    allowed = get_setting("allowed_domains", "").strip()
+    authorized = _domain_authorized(host) if allowed else True
+    return jsonify({"authorized": authorized,
+                    "host": host,
+                    "restricted": bool(allowed),
+                    "unauthorized_audio": "/uploads/unauthorized.mp3"})
 
 
 @app.route("/api/playlist")
@@ -594,6 +652,8 @@ def admin_settings():
             set_setting("position", data["position"])
         if "autoplay" in data:
             set_setting("autoplay", "1" if data["autoplay"] else "0")
+        if "allowed_domains" in data:
+            set_setting("allowed_domains", str(data["allowed_domains"])[:2000])
         return jsonify({"ok": True})
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
@@ -608,7 +668,8 @@ def admin_settings():
                     "lrc_bold": get_setting("lrc_bold", "0") == "1",
                     "lrc_bg_transparent": get_setting("lrc_bg_transparent", "0") == "1",
                     "position": get_setting("position", "bl"),
-                    "autoplay": get_setting("autoplay", "0") == "1"})
+                    "autoplay": get_setting("autoplay", "0") == "1",
+                    "allowed_domains": get_setting("allowed_domains", "")})
 
 
 @app.route("/api/admin/bg-upload", methods=["POST"])

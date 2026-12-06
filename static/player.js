@@ -71,6 +71,9 @@
 #yy-player .lrc div{padding:4px 0;color:var(--yy-sub);font-size:13.5px;line-height:1.5;cursor:pointer}
 #yy-player .lrc div.act{color:var(--yy-fg);font-weight:600;font-size:15px}
 #yy-player .lrc .none{color:var(--yy-dim);cursor:default}
+#yy-lrcbar-inner{display:inline-block;white-space:nowrap;will-change:transform;transition:transform .25s ease}
+#yy-lrcbar .c{display:inline-block;padding:0 1px;transition:transform .18s ease,color .18s ease}
+#yy-lrcbar .c.on{transform:translateY(-5px) scale(1.22);color:var(--yy-accent);font-weight:700}
 #yy-player .toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;font-size:12px;padding:5px 14px;border-radius:20px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:2}
 #yy-player .toast.show{opacity:1}`;
   var st = document.createElement("style");
@@ -125,7 +128,7 @@
     + "padding:8px 12px;font-size:14px;letter-spacing:.5px;display:none;backdrop-filter:blur(6px);"
     + "border-top:1px solid rgba(128,128,128,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
   document.body.appendChild(bar);
-  var barOn = true, barCur = -2;
+  var barOn = true, barCur = -2, barCharIdx = -1;
   var tab = document.createElement("div");
   tab.id = "yy-tab";
   tab.title = "显示播放器";
@@ -249,6 +252,29 @@
       d.onclick = function () { au.currentTime = lrcLines[i].t + 0.01; };
     });
   }
+  // 把一行歌词渲染成逐字 span(卡拉OK跳动用)
+  function setBarChars(text) {
+    var chars = (text || "").split("");
+    if (!chars.length) { bar.innerHTML = ""; return; }
+    bar.innerHTML = '<span id="yy-lrcbar-inner">' + chars.map(function (ch, i) {
+      return '<span class="c" data-i="' + i + '">' + esc(ch) + "</span>";
+    }).join("") + "</span>";
+    barCharIdx = -1;
+  }
+  // 按当前行内进度计算唱到第几个字, 高亮该字
+  function updateBarCharProgress(cur) {
+    var line = lrcLines[cur];
+    var n = line.x.length;
+    if (!n) return;
+    var nextT = (cur + 1 < lrcLines.length) ? lrcLines[cur + 1].t : (line.t + 6);
+    var dur = Math.max(0.5, nextT - line.t);
+    var prog = Math.max(0, Math.min(1, (au.currentTime - line.t) / dur));
+    var idx = Math.min(n - 1, Math.floor(prog * n));
+    if (idx === barCharIdx) return;
+    barCharIdx = idx;
+    var kids = bar.querySelectorAll(".c");
+    for (var k = 0; k < kids.length; k++) kids[k].classList.toggle("on", k === idx);
+  }
   function play(i) {
     idx = i; var s = SONGS[i];
     au.src = s.url.indexOf("http") === 0 ? s.url : BASE + s.url;
@@ -266,7 +292,7 @@
     barCur = -2;
     if (barOn && lrcLines.length) {
       bar.style.display = "block";
-      bar.textContent = "♪ " + s.title + (s.artist ? " — " + s.artist : "");
+      setBarChars("♪ " + s.title + (s.artist ? " — " + s.artist : ""));
     } else {
       bar.style.display = "none";
     }
@@ -344,8 +370,12 @@
       if (cur >= 0 && kids[cur] && $("yy-lrc").style.display !== "none") kids[cur].scrollIntoView({ block: "center", behavior: "smooth" });
       if (barOn && cur !== barCur) {
         barCur = cur;
-        if (cur >= 0 && lrcLines[cur]) { bar.style.display = "block"; bar.textContent = lrcLines[cur].x; }
+        if (cur >= 0 && lrcLines[cur]) {
+          bar.style.display = "block";
+          setBarChars(lrcLines[cur].x);
+        }
       }
+      if (barOn && cur >= 0 && lrcLines[cur]) updateBarCharProgress(cur);
     }
   };
   au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };

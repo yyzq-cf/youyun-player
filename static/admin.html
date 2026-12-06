@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/favicon.png">
 <title>后台管理 · 有云转晴播放器</title>
 <style>
   :root {
@@ -77,6 +78,17 @@
     box-shadow: var(--shadow);
   }
   header h1 { font-size: 18px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+  header .ver-badge {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--sub);
+    background: var(--ghost);
+    border: 1px solid var(--card-border);
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.3px;
+    cursor: default;
+  }
   header .sp { flex: 1; }
   .header-actions { display: flex; align-items: center; gap: 10px; }
 
@@ -207,6 +219,38 @@
   .song-name { font-weight: 600; color: var(--fg); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
   .song-sub { font-size: 12px; color: var(--dim); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 
+  /* 域名白名单列表 */
+  .domain-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 20px 0 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .domain-list { margin-top: 6px; }
+  .domain-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    background: var(--field);
+    transition: border-color 0.2s ease;
+  }
+  .domain-row:hover { border-color: var(--field-focus); }
+  .domain-row input { flex: 1; }
+  .domain-row input[type=checkbox] { flex: none; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+  .domain-name {
+    flex: 1;
+    font-size: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--fg);
+    word-break: break-all;
+  }
+
   /* 头像或卡片 Icon */
   .acct-av { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #8b5cf6); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex: none; }
 
@@ -279,7 +323,7 @@
 
 <!-- 顶栏 Header -->
 <header>
-  <h1>🎵 有云转晴播放器 · 管理后台</h1>
+  <h1>🎵 有云转晴播放器 · 管理后台 <span class="ver-badge" id="verBadge">加载中…</span></h1>
   <span class="sp"></span>
   <div class="header-actions">
     <a href="https://github.com/yyzq-cf/youyun-player" target="_blank" class="btn ghost sm">⭐ GitHub</a>
@@ -324,6 +368,7 @@
   <div class="tabs-nav">
     <button class="tab-btn active" onclick="switchTab('songs')">🎵 歌曲管理</button>
     <button class="tab-btn" onclick="switchTab('settings')">⚙️ 播放器设置</button>
+    <button class="tab-btn" onclick="switchTab('domains')">🛡️ 域名白名单</button>
     <button class="tab-btn" onclick="switchTab('account')">👤 账号设置</button>
     <button class="tab-btn" onclick="switchTab('import')">📦 批量导入</button>
   </div>
@@ -493,7 +538,31 @@
     </div>
   </div>
 
-  <!-- Tab 3: 账号设置 -->
+  <!-- Tab 3: 域名白名单 -->
+  <div class="tab-pane" id="pane-domains">
+    <div class="card">
+      <div class="card-title">🛡️ 域名白名单授权</div>
+      <p class="hint">只有白名单内的域名才能正常加载播放器；不在白名单的域名会被拦截，并循环播放未授权提示语音。<b>留空 = 不限制（任何域名都能用）</b>。</p>
+
+      <div class="form-group" style="margin-top:14px;">
+        <label>批量添加域名（一行一个，或逗号分隔，可一次粘贴多个）</label>
+        <textarea id="domainInput" style="height:96px;" placeholder="music.itellyou.ccwu.cc&#10;home.ywsj365.com&#10;example.com"></textarea>
+      </div>
+      <div style="text-align:right;">
+        <button type="button" class="btn" id="btnAddDomain">＋ 批量添加</button>
+      </div>
+
+      <div class="domain-list-head" id="domainListHead" style="display:none;">
+        <label class="checkbox-label">
+          <input type="checkbox" id="domainCheckAll"> 全选
+        </label>
+        <button type="button" class="btn danger sm" id="btnDelDomains">🗑 批量删除选中</button>
+      </div>
+      <div class="domain-list" id="domainList"></div>
+    </div>
+  </div>
+
+  <!-- Tab 4: 账号设置 -->
   <div class="tab-pane" id="pane-account">
     <div class="card">
       <div class="card-title">管理员账号资料</div>
@@ -559,7 +628,7 @@
     </div>
   </div>
 
-  <!-- Tab 4: 批量导入 -->
+  <!-- Tab 5: 批量导入 -->
   <div class="tab-pane" id="pane-import">
     <div class="card">
       <div class="card-title">JSON 格式批量导入</div>
@@ -863,6 +932,107 @@ function loadSettings() {
     if (j.lrc_bold !== undefined) document.getElementById('lrcBold').checked = !!j.lrc_bold;
     if (j.lrc_bg_transparent !== undefined) document.getElementById('lrcTransparent').checked = !!j.lrc_bg_transparent;
     if (j.autoplay !== undefined) document.getElementById('autoplay').checked = !!j.autoplay;
+    if (j.allowed_domains !== undefined) loadDomains(j.allowed_domains || '');
+  });
+}
+
+// ---- 域名白名单管理 (逐条增删改) ----
+let domains = [];
+
+function normalizeDomain(s) {
+  return s.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').trim().toLowerCase();
+}
+
+function loadDomains(raw) {
+  // 兼容旧的逗号/换行分隔格式
+  domains = raw.split(/[\n,]+/).map(normalizeDomain).filter(Boolean);
+  // 去重，保持顺序
+  domains = [...new Set(domains)];
+  renderDomains();
+}
+
+function renderDomains() {
+  const list = document.getElementById('domainList');
+  const head = document.getElementById('domainListHead');
+  if (!domains.length) {
+    head.style.display = 'none';
+    list.innerHTML = `<div class="hint" style="padding:16px 4px;">暂无白名单域名，此时<b>不限制</b>任何域名。</div>`;
+    return;
+  }
+  head.style.display = 'flex';
+  document.getElementById('domainCheckAll').checked = false;
+  list.innerHTML = domains.map((d, i) => `
+    <div class="domain-row">
+      <input type="checkbox" data-check="${i}">
+      <input type="text" value="${esc(d)}" data-idx="${i}" placeholder="域名">
+      <button type="button" class="btn ghost sm" data-save="${i}">保存</button>
+      <button type="button" class="btn danger sm" data-del="${i}">删除</button>
+    </div>`).join('');
+}
+
+// 事件委托：处理编辑/删除/勾选
+document.getElementById('domainList').addEventListener('click', function(e) {
+  const del = e.target.closest('[data-del]');
+  const save = e.target.closest('[data-save]');
+  if (del) {
+    const i = +del.getAttribute('data-del');
+    domains.splice(i, 1);
+    saveDomains();
+  } else if (save) {
+    const i = +save.getAttribute('data-save');
+    const input = document.querySelector(`.domain-row input[data-idx="${i}"]`);
+    const v = normalizeDomain(input.value);
+    if (!v) return showToast('域名不能为空', 'error');
+    if (domains.includes(v) && domains[i] !== v) return showToast('该域名已存在', 'error');
+    domains[i] = v;
+    saveDomains();
+  }
+});
+
+// 全选
+document.getElementById('domainCheckAll').onchange = function() {
+  document.querySelectorAll('#domainList input[type=checkbox]').forEach(c => c.checked = this.checked);
+};
+
+// 批量删除选中
+document.getElementById('btnDelDomains').onclick = function() {
+  const checked = [...document.querySelectorAll('#domainList input[type=checkbox]:checked')]
+    .map(c => +c.getAttribute('data-check'))
+    .sort((a, b) => b - a); // 从后往前删，避免索引错位
+  if (!checked.length) return showToast('请先勾选要删除的域名', 'error');
+  checked.forEach(i => domains.splice(i, 1));
+  saveDomains();
+};
+
+function addDomains() {
+  const input = document.getElementById('domainInput');
+  const raw = input.value.trim();
+  if (!raw) return showToast('请输入域名', 'error');
+  // 支持换行、逗号、分号、空格分隔
+  const items = raw.split(/[\n,;，；\s]+/).map(normalizeDomain).filter(Boolean);
+  if (!items.length) return showToast('未识别到有效域名', 'error');
+  let added = 0, dup = 0;
+  items.forEach(d => {
+    if (domains.includes(d)) dup++;
+    else { domains.push(d); added++; }
+  });
+  input.value = '';
+  if (added) saveDomains(`已批量添加 ${added} 个域名${dup ? `，${dup} 个重复已跳过` : ''}！`);
+  else showToast(`全部重复（${dup} 个），未添加`, 'error');
+}
+
+document.getElementById('btnAddDomain').onclick = addDomains;
+
+function saveDomains(successMsg) {
+  const body = { allowed_domains: domains.join('\n') };
+  fetch('/api/admin/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => r.json().then(j => ({ ok: r.ok, j })))
+  .then(res => {
+    if (res.ok) { showToast(successMsg || '域名白名单已保存！', 'success'); renderDomains(); }
+    else showToast(res.j.error || '保存失败', 'error');
   });
 }
 
@@ -978,6 +1148,11 @@ loadSongs();
 loadSettings();
 loadAccount();
 loadTwofaStatus();
+
+// 显示版本号
+fetch('/api/config').then(r => r.json()).then(j => {
+  if (j.version) document.getElementById('verBadge').textContent = j.version;
+}).catch(() => { document.getElementById('verBadge').textContent = ''; });
 </script>
 </body>
 </html>
