@@ -501,13 +501,8 @@
     <div class="card">
       <div class="card-title">背景图设置</div>
       <div class="form-group">
-        <label>默认随机背景图 API</label>
-        <input type="text" id="bgDefault" placeholder="https://picsum.photos/800/600 (留空 = 使用默认 picsum)">
-        <p class="hint">未设置「自定义背景图 URL」时，自动使用此随机图地址。可换成任意图片 API，如 <code>https://picsum.photos/800/600</code>。</p>
-      </div>
-      <div class="form-group">
         <label>自定义背景图 URL</label>
-        <input type="text" id="bgImage" placeholder="https://…/bg.jpg (留空 = 使用默认随机图)">
+        <input type="text" id="bgImage" placeholder="https://…/bg.jpg (留空 = 不开启背景图，使用纯主题背景)">
       </div>
       <div class="form-row" style="align-items: flex-end;">
         <div class="form-group">
@@ -1012,7 +1007,6 @@ document.getElementById('btnSetting').onclick = function() {
     logo_square: document.getElementById('logoSquare').value.trim(),
     logo_wide: document.getElementById('logoWide').value.trim(),
     bg_image: document.getElementById('bgImage').value.trim(),
-    bg_default: document.getElementById('bgDefault').value.trim(),
     bg_dim: parseInt(document.getElementById('bgDim').value),
     lrc_bar: document.getElementById('lrcBar').checked,
     lrc_font_size: parseInt(document.getElementById('lrcFontSize').value),
@@ -1093,7 +1087,6 @@ function loadSettings() {
     if (j.logo_square !== undefined) document.getElementById('logoSquare').value = j.logo_square || '';
     if (j.logo_wide !== undefined) document.getElementById('logoWide').value = j.logo_wide || '';
     document.getElementById('bgImage').value = j.bg_image || '';
-    if (j.bg_default !== undefined) document.getElementById('bgDefault').value = j.bg_default || '';
     if (j.bg_dim !== undefined) {
       document.getElementById('bgDim').value = j.bg_dim;
       document.getElementById('bgDimVal').textContent = j.bg_dim;

@@ -214,13 +214,9 @@ def player_js():
 
 THEMES = ("dark", "light", "mint", "grape")
 POSITIONS = ("bl", "br", "tl", "tr")
-
-
 @app.route("/api/config")
 def api_config():
     bg_img = get_setting("bg_image", "")
-    if not bg_img:
-        bg_img = get_setting("bg_default", "") or "https://picsum.photos/800/600"
     return jsonify({"name": get_setting("site_name", SITE_NAME),
                     "version": VERSION,
                     "theme": get_setting("theme", "dark"),
@@ -662,8 +658,6 @@ def admin_settings():
             set_setting("theme", data["theme"])
         if "bg_image" in data:
             set_setting("bg_image", str(data["bg_image"])[:500])
-        if "bg_default" in data:
-            set_setting("bg_default", str(data["bg_default"])[:500])
         if "logo_square" in data:
             set_setting("logo_square", str(data["logo_square"])[:500])
         if "logo_wide" in data:
@@ -712,7 +706,6 @@ def admin_settings():
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "bg_image": get_setting("bg_image", ""),
-                    "bg_default": get_setting("bg_default", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),

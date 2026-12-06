@@ -408,7 +408,7 @@
   fetch(BASE + "/api/config").then(function (r) { return r.json(); }).then(function (c) {
     if (c.name) $("yy-name").textContent = c.name;
     if (c.theme) applyTheme(c.theme);
-    if (c.bg_image) applyBg(c.bg_image, c.bg_dim);
+    applyBg(c.bg_image, c.bg_dim);
     if (c.lrc_bar === false) { barOn = false; bar.style.display = "none"; }
     if (c.lrc_font_size) lrcFontSize = c.lrc_font_size;
     if (c.lrc_color) lrcColor = c.lrc_color;
