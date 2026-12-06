@@ -8,5 +8,7 @@ services:
     environment:
       SITE_NAME: "有云转晴播放器"
       TZ: Asia/Shanghai
+      MUSIC_DIR: "/music"   # 容器内音乐库路径, 对应下方挂载的本地音乐目录
     volumes:
-      - ./data:/data   # 数据库 + 上传的歌曲都存在这里,不会丢
+      - ./data:/data        # 数据库 + 上传的歌曲都存在这里,不会丢
+      - ./music:/music      # 本地音乐目录(可含子目录、歌词 .lrc、内嵌封面),后台一键扫描识别

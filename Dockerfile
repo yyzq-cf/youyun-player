@@ -11,7 +11,8 @@ COPY static ./static
 
 # data 目录:数据库、上传文件、首次启动的种子歌单都在这里
 # 部署时挂 volume 持久化，种子歌单由 data volume 里的 seed.json 自动导入
-ENV DATA_DIR=/data PORT=8080
+# music 目录(可选):挂载本地音乐库,后台一键扫描递归识别(子目录/歌词/内嵌封面)
+ENV DATA_DIR=/data PORT=8080 MUSIC_DIR=/music
 VOLUME /data
 EXPOSE 8080
-CMD ["python", "app.py"]
+CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:8080", "--access-logfile", "-", "app:app"]

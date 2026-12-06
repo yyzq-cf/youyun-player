@@ -18,6 +18,14 @@ from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
 import pyotp
 import qrcode
+try:
+    from mutagen import File as MutagenFile
+    from mutagen.id3 import ID3
+    from mutagen.flac import FLAC
+    from mutagen.mp4 import MP4
+except Exception:
+    MutagenFile = None
+    ID3 = FLAC = MP4 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(BASE, "data"))
@@ -26,6 +34,9 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "app.db")
 SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
 VERSION = "v20261206-1"
+# 本地音乐库目录:挂载的自定义目录,一键扫描从这里递归读取
+MUSIC_DIR = os.environ.get("MUSIC_DIR", "")
+AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".wma", ".opus", ".ape"}
 
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 
@@ -295,6 +306,14 @@ def api_playlist():
 @app.route("/uploads/<path:name>")
 def uploads(name):
     return send_from_directory(UPLOAD_DIR, name)
+
+
+@app.route("/music/<path:name>")
+def music(name):
+    """本地音乐库文件的静态访问(仅当配置了 MUSIC_DIR)。"""
+    if not MUSIC_DIR:
+        abort(404)
+    return send_from_directory(MUSIC_DIR, name)
 
 # ---------------- 后台 ----------------
 
@@ -724,6 +743,137 @@ def admin_import():
         n += 1
     db().commit()
     return jsonify({"imported": n})
+
+
+# ---------------- 本地音乐库一键扫描 ----------------
+
+
+def _extract_tags(path):
+    """提取音频元数据(标题/歌手/专辑) + 内嵌封面。失败返回空。"""
+    title = artist = album = ""
+    cover_data = None
+    if not MutagenFile:
+        return title, artist, album, cover_data
+    try:
+        mf = MutagenFile(path)
+        if mf is None:
+            return title, artist, album, cover_data
+        tags = getattr(mf, "tags", None)
+        # 通用尝试: title / artist / album
+        def _get(t, *keys):
+            for k in keys:
+                try:
+                    v = t.get(k)
+                    if v:
+                        if isinstance(v, list):
+                            v = v[0]
+                        return str(v)
+                except Exception:
+                    continue
+            return ""
+        if tags:
+            title = _get(tags, "title", "TIT2", "\xa9nam", "©nam", "TITLE")
+            artist = _get(tags, "artist", "TPE1", "\xa9ART", "©ART", "ARTIST", "performer")
+            album = _get(tags, "album", "TALB", "\xa9alb", "©alb", "ALBUM")
+        # 内嵌封面提取
+        try:
+            if isinstance(mf, MP4):
+                covs = getattr(mf, "tags", {}).get("covr", [])
+                if covs:
+                    cover_data = bytes(covs[0])
+            elif isinstance(mf, FLAC):
+                pics = getattr(mf, "pictures", [])
+                if pics:
+                    cover_data = pics[0].data
+            else:  # mp3 等 ID3
+                id3 = ID3(path)
+                apic = id3.getall("APIC")
+                if apic:
+                    cover_data = apic[0].data
+        except Exception:
+            cover_data = None
+    except Exception:
+        pass
+    return title, artist, album, cover_data
+
+
+def _find_lrc(audio_path):
+    """在同目录查找同名 .lrc 歌词文件。"""
+    base = os.path.splitext(audio_path)[0]
+    for ext in (".lrc", ".LRC"):
+        if os.path.exists(base + ext):
+            try:
+                with open(base + ext, encoding="utf-8", errors="ignore") as f:
+                    return f.read()
+            except Exception:
+                pass
+    return ""
+
+
+def _scan_music_dir():
+    """递归扫描 MUSIC_DIR, 返回 (新歌单列表, 统计)。"""
+    added = skipped = failed = 0
+    seen = {(r["title"], r["artist"]) for r in
+            db().execute("SELECT title,artist FROM songs").fetchall()}
+    mx = db().execute("SELECT COALESCE(MAX(sort),-1) FROM songs").fetchone()[0]
+    cover_dir = os.path.join(UPLOAD_DIR, "covers")
+    os.makedirs(cover_dir, exist_ok=True)
+
+    for root, dirs, files in os.walk(MUSIC_DIR):
+        for fn in sorted(files):
+            ext = os.path.splitext(fn)[1].lower()
+            if ext not in AUDIO_EXTS:
+                continue
+            full = os.path.join(root, fn)
+            # 相对路径用于 /music/<path> 访问
+            rel = os.path.relpath(full, MUSIC_DIR).replace(os.sep, "/")
+            try:
+                title, artist, album, cover_data = _extract_tags(full)
+                if not title:
+                    title = os.path.splitext(fn)[0]
+                # 去重
+                if (title, artist) in seen:
+                    skipped += 1
+                    continue
+                seen.add((title, artist))
+                lrc = _find_lrc(full)
+                # 内嵌封面落盘
+                cover = ""
+                if cover_data:
+                    try:
+                        cname = "cover-" + secrets.token_hex(6) + ".jpg"
+                        with open(os.path.join(cover_dir, cname), "wb") as cf:
+                            cf.write(cover_data)
+                        cover = "/uploads/covers/" + cname
+                    except Exception:
+                        cover = ""
+                mx += 1
+                db().execute(
+                    "INSERT INTO songs(title,artist,album,url,lrc,cover,sort) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (title, artist, album, "/music/" + rel, lrc, cover, mx))
+                added += 1
+            except Exception as e:
+                failed += 1
+    db().commit()
+    return {"added": added, "skipped": skipped, "failed": failed,
+            "music_dir": MUSIC_DIR}
+
+
+@app.route("/api/admin/scan", methods=["POST"])
+@login_required
+def admin_scan():
+    if not MUSIC_DIR or not os.path.isdir(MUSIC_DIR):
+        return jsonify({"error": "未配置音乐库目录(MUSIC_DIR),或目录不存在"}), 400
+    result = _scan_music_dir()
+    return jsonify({"ok": True, **result})
+
+
+@app.route("/api/admin/scan/status")
+@login_required
+def admin_scan_status():
+    return jsonify({"music_dir": MUSIC_DIR,
+                    "configured": bool(MUSIC_DIR and os.path.isdir(MUSIC_DIR))})
 
 
 if __name__ == "__main__":

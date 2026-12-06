@@ -405,7 +405,9 @@
     <div class="card">
       <div class="card-title">
         <span>歌曲列表 <small id="count" style="font-size:13px; font-weight:normal; color:var(--sub); margin-left:6px;"></small></span>
+        <button type="button" class="btn" id="btnScan" style="font-size:12.5px;">🔍 一键扫描音乐目录</button>
       </div>
+      <p class="hint" id="scanHint" style="margin:-8px 0 12px;">扫描挂载的音乐目录（支持子目录、同名 .lrc 歌词、内嵌封面），自动识别歌曲名/歌手/专辑。</p>
       <div class="toolbar">
         <input type="text" id="q" placeholder="🔍 搜索歌名、歌手或专辑…" oninput="renderSongs(this.value)">
       </div>
@@ -720,6 +722,31 @@ function loadSongs() {
       document.getElementById('count').textContent = `(共 ${list.length} 首)`;
     });
 }
+
+// ---- 一键扫描音乐目录 ----
+document.getElementById('btnScan').onclick = function() {
+  const btn = this;
+  btn.disabled = true;
+  btn.textContent = '⏳ 扫描中…';
+  fetch('/api/admin/scan', { method: 'POST' })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(res => {
+      btn.disabled = false;
+      btn.textContent = '🔍 一键扫描音乐目录';
+      if (res.ok) {
+        const j = res.j;
+        showToast(`扫描完成：新增 ${j.added} 首，跳过 ${j.skipped} 首，失败 ${j.failed} 首`, 'success');
+        loadSongs();
+      } else {
+        showToast(res.j.error || '扫描失败', 'error');
+      }
+    })
+    .catch(() => {
+      btn.disabled = false;
+      btn.textContent = '🔍 一键扫描音乐目录';
+      showToast('扫描请求失败', 'error');
+    });
+};
 
 function renderSongs(filter) {
   const tb = document.getElementById('tbody');
