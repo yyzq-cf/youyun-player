@@ -187,7 +187,7 @@
     <div class="card">
       <div>
         <h2>📦 快速嵌入</h2>
-        <p>将下方这行脚本复制并粘贴到任意网页的 <code>&lt;/body&gt;</code> 标签前即可（已自动适配你当前的访问域名）：</p>
+        <p>将下方这行脚本粘贴到任意网页的 <code>&lt;head&gt;</code> 或 <code>&lt;/body&gt;</code> 前均可（已加 <code>defer</code>，放 <code>&lt;head&gt;</code> 也能正常生效）：</p>
         <pre id="embedCode">&lt;script src="..."&gt;&lt;/script&gt;</pre>
       </div>
       <div>
@@ -220,7 +220,7 @@
 // 1. 动态生成嵌入代码
 (function(){
   var origin = location.origin;
-  var code = '<script src="' + origin + '/player.js"><' + '/script>';
+  var code = '<script src="' + origin + '/player.js" defer><' + '/script>';
   document.getElementById('embedCode').textContent = code;
 
   document.getElementById('copyEmbed').onclick = function(){

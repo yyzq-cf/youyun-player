@@ -70,10 +70,10 @@ docker pull ywsj/youyun-player:latest
    - 支持 LRC 歌词粘贴或上传 `.lrc` 文件
    - 可批量导入 JSON（格式见 `data/seed.json`）
 4. **设置主题/背景/位置**：后台「设置」里一站式配置
-5. **嵌入到自己的网页**：把以下脚本放在任意网页的 `</body>` 前（换成你自己的域名/地址）：
+5. **嵌入到自己的网页**：把以下脚本放在任意网页的 `<head>` 或 `</body>` 前均可（带 `defer`，放 `<head>` 也能正常生效；换成你自己的域名/地址）：
 
 ```html
-<script src="http://你的服务器:8080/player.js"></script>
+<script src="http://你的服务器:8080/player.js" defer></script>
 ```
 
 播放器会悬浮在页面左下角，歌单实时从后台读取。

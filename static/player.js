@@ -1,5 +1,6 @@
 /* 有云转晴播放器 · 嵌入脚本
- * 用法: <script src="http://你的服务器/player.js"></script>
+ * 用法: <script src="http://你的服务器/player.js" defer></script>
+ * 带 defer, 可放 <head> 或 </body> 前均可正常生效。
  * 播放器会悬浮在页面左下角,歌单从同源 /api/playlist 读取。
  * 主题在后台「设置」里切换:dark 深蓝黑 / light 纯白浅色 / mint 薄荷绿 / grape 紫夜。
  */

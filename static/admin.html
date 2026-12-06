@@ -543,8 +543,11 @@
 
     <div class="card">
       <div class="card-title">嵌入代码说明</div>
-      <p class="hint">把下方这行代码放在你需要播放器的任意网页的 <code>&lt;/body&gt;</code> 标签前即可：</p>
+      <p class="hint">把下方这行代码粘贴到你需要播放器的任意网页的 <code>&lt;head&gt;</code> 或 <code>&lt;/body&gt;</code> 前均可（已加 <code>defer</code>，放 <code>&lt;head&gt;</code> 也能正常生效）：</p>
       <pre style="background:var(--field); padding:12px; border-radius:8px; margin-top:8px; font-size:13px; color:var(--accent);" id="embedCode"></pre>
+      <div style="margin-top:10px; text-align:right;">
+        <button type="button" class="btn sm" id="btnCopyEmbed">复制嵌入代码</button>
+      </div>
     </div>
   </div>
 
@@ -1160,11 +1163,35 @@ document.getElementById('btn2faDisable').onclick = function() {
 document.getElementById('lrcColorPick').oninput = function() {
   document.getElementById('lrcColor').value = this.value;
 };
-document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js"></' + 'script>';
+document.getElementById('embedCode').textContent = '<script src="' + location.origin + '/player.js" defer></' + 'script>';
 loadSongs();
 loadSettings();
 loadAccount();
 loadTwofaStatus();
+
+// 复制嵌入代码
+document.getElementById('btnCopyEmbed').onclick = function() {
+  const code = document.getElementById('embedCode').textContent;
+  const btn = this;
+  const done = () => {
+    btn.textContent = '✓ 已复制';
+    setTimeout(() => { btn.textContent = '复制嵌入代码'; }, 2000);
+  };
+  const legacy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = code;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch(e) { showToast('复制失败，请手动复制', 'error'); }
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(done).catch(legacy);
+  } else {
+    legacy();
+  }
+};
 
 // 显示版本号
 fetch('/api/config').then(r => r.json()).then(j => {
