@@ -408,6 +408,15 @@
         <button type="button" class="btn" id="btnScan" style="font-size:12.5px;">🔍 一键扫描音乐目录</button>
       </div>
       <p class="hint" id="scanHint" style="margin:-8px 0 12px;">扫描挂载的音乐目录（支持子目录、同名 .lrc 歌词、内嵌封面），自动识别歌曲名/歌手/专辑。</p>
+      <div id="scanProgressWrap" style="display:none; margin:0 0 14px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+          <span style="font-size:12.5px; color:var(--sub);" id="scanProgressMsg">扫描中…</span>
+          <span style="font-size:12.5px; font-weight:600; color:var(--accent);" id="scanProgressPct">0%</span>
+        </div>
+        <div style="height:8px; background:var(--ghost); border-radius:999px; overflow:hidden;">
+          <div id="scanProgressBar" style="height:100%; width:0%; background:var(--accent); border-radius:999px; transition:width .3s ease;"></div>
+        </div>
+      </div>
       <div class="toolbar">
         <input type="text" id="q" placeholder="🔍 搜索歌名、歌手或专辑…" oninput="renderSongs(this.value)">
       </div>
@@ -424,6 +433,22 @@
           </thead>
           <tbody id="tbody"></tbody>
         </table>
+      </div>
+      <div class="pagination-bar" style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:13px; color:var(--sub);">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span>每页</span>
+          <select id="pageSize" onchange="changePageSize(this.value)" style="width:auto; padding:4px 8px; font-size:13px;">
+            <option value="10">10 条</option>
+            <option value="20" selected>20 条</option>
+            <option value="30">30 条</option>
+            <option value="50">50 条</option>
+          </select>
+          <span id="pageInfo">第 1/1 页</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn ghost sm" id="btnPrevPage" onclick="prevPage()">上一页</button>
+          <button type="button" class="btn ghost sm" id="btnNextPage" onclick="nextPage()">下一页</button>
+        </div>
       </div>
     </div>
   </div>
@@ -458,8 +483,13 @@
     <div class="card">
       <div class="card-title">背景图设置</div>
       <div class="form-group">
+        <label>默认随机背景图 API</label>
+        <input type="text" id="bgDefault" placeholder="https://picsum.photos/800/600 (留空 = 使用默认 picsum)">
+        <p class="hint">未设置「自定义背景图 URL」时，自动使用此随机图地址。可换成任意图片 API，如 <code>https://picsum.photos/800/600</code>。</p>
+      </div>
+      <div class="form-group">
         <label>自定义背景图 URL</label>
-        <input type="text" id="bgImage" placeholder="https://…/bg.jpg (留空 = 使用主题默认)">
+        <input type="text" id="bgImage" placeholder="https://…/bg.jpg (留空 = 使用默认随机图)">
       </div>
       <div class="form-row" style="align-items: flex-end;">
         <div class="form-group">
@@ -549,6 +579,13 @@
       <pre style="background:var(--field); padding:12px; border-radius:8px; margin-top:8px; font-size:13px; color:var(--accent);" id="embedCode"></pre>
       <div style="margin-top:10px; text-align:right;">
         <button type="button" class="btn sm" id="btnCopyEmbed">复制嵌入代码</button>
+      </div>
+      <div style="margin-top:14px; padding:12px 14px; border:1px solid var(--card-border); border-radius:10px; background:var(--field);">
+        <p style="font-size:12.5px; color:var(--sub); line-height:1.7; margin:0;">
+          ⚠️ <b>使用前提</b>：播放器依赖浏览器同源/跨域策略与域名白名单校验，因此必须满足以下两点才能正常加载：<br>
+          ① <b>绑定域名</b>——通过独立域名（或子域名）访问，并把该域名加入「🛡️ 域名白名单」，否则会被拦截；<br>
+          ② <b>配置 SSL 证书</b>——嵌入到 <code>https://</code> 站点时，播放器地址也必须是 <code>https://</code>（否则会被浏览器当作混合内容拦截，无法加载）。
+        </p>
       </div>
     </div>
   </div>
@@ -709,41 +746,105 @@ document.getElementById('themeToggle').onclick = function() {
   applyUiTheme(saved === 'dark');
 })();
 
-// ---- 歌曲加载与渲染 ----
+// ---- 歌曲加载与渲染(支持分页) ----
 let songs = [];
+let currentPage = 1;
+let currentPageSize = 20;
+let totalPages = 1;
+let totalSongs = 0;
+
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
-function loadSongs() {
-  fetch('/api/admin/songs')
+function loadSongs(page) {
+  if (page) currentPage = page;
+  fetch(`/api/admin/songs?page=${currentPage}&limit=${currentPageSize}`)
     .then(r => r.json())
-    .then(list => {
-      songs = list;
+    .then(data => {
+      songs = data.songs || [];
+      totalSongs = data.total || 0;
+      totalPages = data.pages || 1;
+      currentPage = data.page || 1;
+      
       renderSongs(document.getElementById('q').value);
-      document.getElementById('count').textContent = `(共 ${list.length} 首)`;
+      document.getElementById('count').textContent = `(共 ${totalSongs} 首)`;
+      document.getElementById('pageInfo').textContent = `第 ${currentPage}/${totalPages} 页 (共 ${totalSongs} 首)`;
+      document.getElementById('btnPrevPage').disabled = currentPage <= 1;
+      document.getElementById('btnNextPage').disabled = currentPage >= totalPages;
     });
 }
 
-// ---- 一键扫描音乐目录 ----
+function changePageSize(size) {
+  currentPageSize = parseInt(size);
+  currentPage = 1;
+  loadSongs();
+}
+
+function prevPage() {
+  if (currentPage > 1) {
+    loadSongs(currentPage - 1);
+  }
+}
+
+function nextPage() {
+  if (currentPage < totalPages) {
+    loadSongs(currentPage + 1);
+  }
+}
+
+// ---- 一键扫描音乐目录(异步 + 进度轮询) ----
+let scanPollTimer = null;
+
 document.getElementById('btnScan').onclick = function() {
   const btn = this;
   btn.disabled = true;
   btn.textContent = '⏳ 扫描中…';
+  const wrap = document.getElementById('scanProgressWrap');
+  const bar = document.getElementById('scanProgressBar');
+  const pct = document.getElementById('scanProgressPct');
+  const msg = document.getElementById('scanProgressMsg');
+  wrap.style.display = 'block';
+  bar.style.width = '0%';
+  pct.textContent = '0%';
+  msg.textContent = '正在启动扫描…';
+
   fetch('/api/admin/scan', { method: 'POST' })
     .then(r => r.json().then(j => ({ ok: r.ok, j })))
     .then(res => {
-      btn.disabled = false;
-      btn.textContent = '🔍 一键扫描音乐目录';
-      if (res.ok) {
-        const j = res.j;
-        showToast(`扫描完成：新增 ${j.added} 首，跳过 ${j.skipped} 首，失败 ${j.failed} 首`, 'success');
-        loadSongs();
-      } else {
-        showToast(res.j.error || '扫描失败', 'error');
+      if (!res.ok) {
+        btn.disabled = false;
+        btn.textContent = '🔍 一键扫描音乐目录';
+        wrap.style.display = 'none';
+        showToast(res.j.error || '扫描启动失败', 'error');
+        return;
       }
+      // 轮询进度
+      const poll = () => {
+        fetch('/api/admin/scan/progress')
+          .then(r => r.json())
+          .then(p => {
+            bar.style.width = (p.progress || 0) + '%';
+            pct.textContent = (p.progress || 0) + '%';
+            msg.textContent = p.msg || '扫描中…';
+            if (p.done) {
+              clearTimeout(scanPollTimer);
+              btn.disabled = false;
+              btn.textContent = '🔍 一键扫描音乐目录';
+              // 完成:显示结果并刷新
+              showToast(p.msg || '扫描完成', 'success');
+              loadSongs();
+              setTimeout(() => { wrap.style.display = 'none'; }, 1500);
+            } else {
+              scanPollTimer = setTimeout(poll, 500);
+            }
+          })
+          .catch(() => { scanPollTimer = setTimeout(poll, 1000); });
+      };
+      poll();
     })
     .catch(() => {
       btn.disabled = false;
       btn.textContent = '🔍 一键扫描音乐目录';
+      wrap.style.display = 'none';
       showToast('扫描请求失败', 'error');
     });
 };
@@ -891,6 +992,7 @@ document.getElementById('btnSetting').onclick = function() {
     theme: document.getElementById('themeSel').value,
     position: document.getElementById('posSel').value,
     bg_image: document.getElementById('bgImage').value.trim(),
+    bg_default: document.getElementById('bgDefault').value.trim(),
     bg_dim: parseInt(document.getElementById('bgDim').value),
     lrc_bar: document.getElementById('lrcBar').checked,
     lrc_font_size: parseInt(document.getElementById('lrcFontSize').value),
@@ -946,6 +1048,7 @@ function loadSettings() {
     if (j.theme) document.getElementById('themeSel').value = j.theme;
     if (j.position) document.getElementById('posSel').value = j.position;
     document.getElementById('bgImage').value = j.bg_image || '';
+    if (j.bg_default !== undefined) document.getElementById('bgDefault').value = j.bg_default || '';
     if (j.bg_dim !== undefined) {
       document.getElementById('bgDim').value = j.bg_dim;
       document.getElementById('bgDimVal').textContent = j.bg_dim;

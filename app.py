@@ -12,7 +12,7 @@
   PORT            监听端口(默认 8080)
 数据目录 DATA_DIR(默认 ./data):app.db 数据库、uploads/ 上传文件、.secret 会话密钥
 """
-import os, json, sqlite3, secrets, functools, time, io, base64
+import os, json, sqlite3, secrets, functools, time, io, base64, datetime, threading
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
@@ -33,7 +33,9 @@ UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "app.db")
 SITE_NAME = os.environ.get("SITE_NAME", "有云转晴播放器")
-VERSION = "v20261206-1"
+# 版本号:优先取环境变量(CI 构建时注入 git tag/日期), 兜底用启动日期
+VERSION = os.environ.get("APP_VERSION", "") or os.environ.get(
+    "VERSION", "") or ("v" + datetime.datetime.now().strftime("%Y%m%d"))
 # 本地音乐库目录:挂载的自定义目录,一键扫描从这里递归读取
 MUSIC_DIR = os.environ.get("MUSIC_DIR", "")
 AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".wma", ".opus", ".ape"}
@@ -218,7 +220,7 @@ POSITIONS = ("bl", "br", "tl", "tr")
 def api_config():
     bg_img = get_setting("bg_image", "")
     if not bg_img:
-        bg_img = "https://picsum.photos/800/600"
+        bg_img = get_setting("bg_default", "") or "https://picsum.photos/800/600"
     return jsonify({"name": get_setting("site_name", SITE_NAME),
                     "version": VERSION,
                     "theme": get_setting("theme", "dark"),
@@ -544,8 +546,24 @@ def api_2fa_disable():
 @app.route("/api/admin/songs")
 @login_required
 def admin_songs():
-    rows = db().execute("SELECT * FROM songs ORDER BY sort,id").fetchall()
-    return jsonify([dict(r) for r in rows])
+    try:
+        page = int(request.args.get("page", 1))
+        limit = int(request.args.get("limit", 20))
+    except (ValueError, TypeError):
+        page, limit = 1, 20
+    offset = (page - 1) * limit
+
+    total = db().execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+    rows = db().execute(
+        "SELECT * FROM songs ORDER BY sort,id LIMIT ? OFFSET ?",
+        (limit, offset)).fetchall()
+    return jsonify({
+        "songs": [dict(r) for r in rows],
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": (total + limit - 1) // limit if limit else 1
+    })
 
 
 def _save_upload(file_storage, kind):
@@ -642,6 +660,8 @@ def admin_settings():
             set_setting("theme", data["theme"])
         if "bg_image" in data:
             set_setting("bg_image", str(data["bg_image"])[:500])
+        if "bg_default" in data:
+            set_setting("bg_default", str(data["bg_default"])[:500])
         if "bg_dim" in data:
             try:
                 set_setting("bg_dim", str(max(0, min(85, int(data["bg_dim"])))))
@@ -686,6 +706,7 @@ def admin_settings():
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
                     "bg_image": get_setting("bg_image", ""),
+                    "bg_default": get_setting("bg_default", ""),
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",
                     "lrc_font_size": int(get_setting("lrc_font_size", "14") or 14),
@@ -811,7 +832,26 @@ def _find_lrc(audio_path):
 
 
 def _scan_music_dir():
-    """递归扫描 MUSIC_DIR, 返回 (新歌单列表, 统计)。"""
+    """递归扫描 MUSIC_DIR, 返回统计。进度写入 DATA_DIR/scan_progress.json。"""
+    progress_file = os.path.join(DATA_DIR, "scan_progress.json")
+    def _set_progress(pct, msg, done=False):
+        try:
+            with open(progress_file, "w", encoding="utf-8") as f:
+                json.dump({"progress": pct, "msg": msg, "done": done,
+                           "time": time.time()}, f)
+        except Exception:
+            pass
+
+    # 先统计音频文件总数, 用于计算百分比
+    total = 0
+    audio_files = []
+    for root, dirs, files in os.walk(MUSIC_DIR):
+        for fn in sorted(files):
+            ext = os.path.splitext(fn)[1].lower()
+            if ext in AUDIO_EXTS:
+                audio_files.append(os.path.join(root, fn))
+    total = len(audio_files)
+
     added = skipped = failed = 0
     seen = {(r["title"], r["artist"]) for r in
             db().execute("SELECT title,artist FROM songs").fetchall()}
@@ -819,22 +859,21 @@ def _scan_music_dir():
     cover_dir = os.path.join(UPLOAD_DIR, "covers")
     os.makedirs(cover_dir, exist_ok=True)
 
-    for root, dirs, files in os.walk(MUSIC_DIR):
-        for fn in sorted(files):
-            ext = os.path.splitext(fn)[1].lower()
-            if ext not in AUDIO_EXTS:
-                continue
-            full = os.path.join(root, fn)
-            # 相对路径用于 /music/<path> 访问
-            rel = os.path.relpath(full, MUSIC_DIR).replace(os.sep, "/")
-            try:
-                title, artist, album, cover_data = _extract_tags(full)
-                if not title:
-                    title = os.path.splitext(fn)[0]
-                # 去重
-                if (title, artist) in seen:
-                    skipped += 1
-                    continue
+    _set_progress(0, f"开始扫描，共发现 {total} 个音频文件", False)
+
+    for idx, full in enumerate(audio_files):
+        fn = os.path.basename(full)
+        ext = os.path.splitext(fn)[1].lower()
+        # 相对路径用于 /music/<path> 访问
+        rel = os.path.relpath(full, MUSIC_DIR).replace(os.sep, "/")
+        try:
+            title, artist, album, cover_data = _extract_tags(full)
+            if not title:
+                title = os.path.splitext(fn)[0]
+            # 去重
+            if (title, artist) in seen:
+                skipped += 1
+            else:
                 seen.add((title, artist))
                 lrc = _find_lrc(full)
                 # 内嵌封面落盘
@@ -853,11 +892,16 @@ def _scan_music_dir():
                     "VALUES(?,?,?,?,?,?,?)",
                     (title, artist, album, "/music/" + rel, lrc, cover, mx))
                 added += 1
-            except Exception as e:
-                failed += 1
+        except Exception:
+            failed += 1
+        # 更新进度
+        pct = int((idx + 1) / total * 100) if total else 100
+        _set_progress(pct, f"已处理 {idx + 1}/{total} · {os.path.basename(fn)}", False)
+
     db().commit()
+    _set_progress(100, f"扫描完成：新增 {added}，跳过 {skipped}，失败 {failed}", True)
     return {"added": added, "skipped": skipped, "failed": failed,
-            "music_dir": MUSIC_DIR}
+            "total": total, "music_dir": MUSIC_DIR}
 
 
 @app.route("/api/admin/scan", methods=["POST"])
@@ -865,8 +909,32 @@ def _scan_music_dir():
 def admin_scan():
     if not MUSIC_DIR or not os.path.isdir(MUSIC_DIR):
         return jsonify({"error": "未配置音乐库目录(MUSIC_DIR),或目录不存在"}), 400
-    result = _scan_music_dir()
-    return jsonify({"ok": True, **result})
+    # 避免重复扫描
+    progress_file = os.path.join(DATA_DIR, "scan_progress.json")
+    if os.path.exists(progress_file):
+        try:
+            st = json.load(open(progress_file, encoding="utf-8"))
+            if not st.get("done", True):
+                return jsonify({"error": "已有扫描任务进行中"}), 409
+        except Exception:
+            pass
+    # 后台线程执行, 立即返回
+    t = threading.Thread(target=_scan_music_dir, daemon=True)
+    t.start()
+    return jsonify({"ok": True, "started": True})
+
+
+@app.route("/api/admin/scan/progress")
+@login_required
+def admin_scan_progress():
+    progress_file = os.path.join(DATA_DIR, "scan_progress.json")
+    if not os.path.exists(progress_file):
+        return jsonify({"progress": 0, "msg": "尚未扫描", "done": True})
+    try:
+        st = json.load(open(progress_file, encoding="utf-8"))
+        return jsonify(st)
+    except Exception:
+        return jsonify({"progress": 0, "msg": "读取进度失败", "done": True})
 
 
 @app.route("/api/admin/scan/status")

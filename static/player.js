@@ -211,7 +211,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var au = $("yy-au"), SONGS = [], idx = -1, mode = 0, lrcLines = [];
-  var autoWanted = false, songsReady = false;
+  var autoWanted = false, songsReady = false, isAuthFailed = false, unauthAudio = "";
   function attemptAuto() {
     if (!autoWanted || !songsReady || !SONGS.length) return;
     if (idx < 0) play(0);
@@ -300,6 +300,12 @@
   }
   requestAnimationFrame(karaokeLoop);
   function play(i) {
+    if (isAuthFailed) {
+      au.src = unauthAudio;
+      au.play().catch(function(){});
+      showToast("⚠️ 本站域名未获授权，播放受限");
+      return;
+    }
     idx = i; var s = SONGS[i];
     au.src = s.url.indexOf("http") === 0 ? s.url : BASE + s.url;
     au.play();

@@ -15,7 +15,6 @@ env:
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -24,6 +23,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Compute version tag
+        id: version
+        run: |
+          DATE=$(date +%Y%m%d)
+          BASE="v${DATE}"
+          # 统计今天已存在的同日期 tag 数量, 递增序号
+          N=$(git tag -l "${BASE}-*" | wc -l | tr -d ' ')
+          TAG="${BASE}-$((N + 1))"
+          echo "TAG=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG}" >> "$GITHUB_ENV"
+          echo "Computed version: ${TAG}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -39,8 +50,11 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.TAG }}
           tags: |
             ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
             ${{ env.IMAGE_NAME }}:latest-amd64
           platforms: linux/amd64
 
@@ -49,8 +63,11 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.TAG }}
           tags: |
             ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
             ${{ env.IMAGE_NAME }}:latest-arm64
           platforms: linux/arm64
 
@@ -59,12 +76,18 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ env.IMAGE_NAME }}:latest
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
           platforms: linux/amd64,linux/arm64
           load: false
 
-      - name: Create Git tag
+      - name: Create Git tag and Release
         run: |
-          TAG=v$(date +%Y%m%d)-1
-          echo "tag=$TAG" >> $GITHUB_ENV
-          gh release create "$TAG" --title "$TAG" --generate-release-notes || true
+          TAG="${{ steps.version.outputs.TAG }}"
+          git tag "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --generate-release-notes \
+            || echo "Release 创建失败(可能已存在或权限不足)"

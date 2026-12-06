@@ -1,6 +1,10 @@
 FROM python:3.12-slim
 WORKDIR /app
 
+# 版本号:CI 构建时通过 --build-arg APP_VERSION 注入;本地构建则留空
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
+
 # Install requirements first (pip cache will persist across builds)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
