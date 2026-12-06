@@ -225,6 +225,8 @@ def api_config():
                     "version": VERSION,
                     "theme": get_setting("theme", "dark"),
                     "auth_enabled": is_auth_enabled(),
+                    "logo_square": get_setting("logo_square", "") or "/logo-square.jpg",
+                    "logo_wide": get_setting("logo_wide", "") or "/logo-wide.jpg",
                     "bg_image": bg_img,
                     "bg_dim": int(get_setting("bg_dim", "45") or 45),
                     "lrc_bar": get_setting("lrc_bar", "1") == "1",

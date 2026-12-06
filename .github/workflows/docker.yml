@@ -28,10 +28,8 @@ jobs:
         id: version
         run: |
           DATE=$(date +%Y%m%d)
-          BASE="v${DATE}"
-          # 统计今天已存在的同日期 tag 数量, 递增序号
-          N=$(git tag -l "${BASE}-*" | wc -l | tr -d ' ')
-          TAG="${BASE}-$((N + 1))"
+          TIME=$(date +%H%M)
+          TAG="v${DATE}-${TIME}"
           echo "TAG=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG}" >> "$GITHUB_ENV"
           echo "Computed version: ${TAG}"
@@ -83,11 +81,15 @@ jobs:
           load: false
 
       - name: Create Git tag and Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.version.outputs.TAG }}"
-          git tag "$TAG"
-          git push origin "$TAG"
+          # 打 tag 并推送(已存在则跳过)
+          git tag "$TAG" 2>/dev/null || true
+          git push origin "$TAG" 2>/dev/null || true
+          # 创建 Release(已存在则跳过)
           gh release create "$TAG" \
             --title "$TAG" \
             --generate-release-notes \
-            || echo "Release 创建失败(可能已存在或权限不足)"
+            2>&1 | tail -5 || echo "Release 创建失败或已存在"
