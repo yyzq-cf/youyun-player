@@ -1,5 +1,6 @@
 data/app.db
 data/uploads/
 data/.secret
+music/
 __pycache__/
 *.pyc
