@@ -27,8 +27,8 @@ jobs:
       - name: Compute version tag
         id: version
         run: |
-          DATE=$(date +%Y%m%d)
-          TIME=$(date +%H%M)
+          DATE=$(TZ='Asia/Shanghai' date +%Y%m%d)
+          TIME=$(TZ='Asia/Shanghai' date +%H%M)
           TAG="v${DATE}-${TIME}"
           echo "TAG=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG}" >> "$GITHUB_ENV"
@@ -88,8 +88,8 @@ jobs:
           # 打 tag 并推送(已存在则跳过)
           git tag "$TAG" 2>/dev/null || true
           git push origin "$TAG" 2>/dev/null || true
-          # 创建 Release(已存在则跳过)
+          # 创建 Release(用正确参数 --generate-notes)
           gh release create "$TAG" \
             --title "$TAG" \
-            --generate-release-notes \
-            2>&1 | tail -5 || echo "Release 创建失败或已存在"
+            --generate-notes \
+            || echo "Release 创建失败或已存在"
