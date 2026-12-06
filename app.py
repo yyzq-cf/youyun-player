@@ -319,14 +319,28 @@ def api_playlist():
 
 @app.route("/uploads/<path:name>")
 def uploads(name):
+    try:
+        name2 = name.encode("latin-1").decode("utf-8")
+        if os.path.exists(os.path.join(UPLOAD_DIR, name2)):
+            name = name2
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
     return send_from_directory(UPLOAD_DIR, name)
 
 
 @app.route("/music/<path:name>")
 def music(name):
-    """本地音乐库文件的静态访问(仅当配置了 MUSIC_DIR)。"""
+    """本地音乐库文件的静态访问(仅当配置了 MUSIC_DIR)。
+    WSGI 会用 latin-1 解码 PATH_INFO, 中文文件名需还原为 UTF-8。"""
     if not MUSIC_DIR:
         abort(404)
+    try:
+        # 若已是正常 unicode(含中文)则直接用; 否则尝试 latin-1->utf-8 还原
+        name2 = name.encode("latin-1").decode("utf-8")
+        if os.path.exists(os.path.join(MUSIC_DIR, name2)):
+            name = name2
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
     return send_from_directory(MUSIC_DIR, name)
 
 # ---------------- 后台 ----------------
