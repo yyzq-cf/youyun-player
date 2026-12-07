@@ -71,7 +71,7 @@ _JSON_BODY_LIMIT = int(os.environ.get("MAX_JSON_KB", "256")) * 1024
 
 # 只有这些公开只读路径需要跨域: 嵌入站点会从自己域名 fetch 播放器接口
 _CORS_PATHS = ("/api/config", "/api/check-auth", "/api/playlist", "/player.js",
-               "/uploads/", "/music/")
+               "/uploads/", "/music/", "/api/now-playing")
 
 
 @app.before_request
@@ -94,7 +94,8 @@ def add_security_headers(response):
     # 跨域只开给公开只读接口; 不带 Allow-Credentials, 管理接口不参与 CORS
     if path.startswith(_CORS_PATHS):
         response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+        response.headers["Access-Control-Allow-Methods"] = (
+            "POST, OPTIONS" if path == "/api/now-playing" else "GET, OPTIONS")
         response.headers["Access-Control-Allow-Headers"] = "Content-Type"
     # 动态接口禁止 CDN/浏览器缓存: 避免白名单 403 被缓存后投毒给正常站点
     if path in ("/api/config", "/api/check-auth", "/api/playlist"):
@@ -174,6 +175,19 @@ def init_db():
         last_url TEXT DEFAULT '',
         ua TEXT DEFAULT '',
         last_authorized INTEGER DEFAULT 1)""")
+    # 实时收听: player.js 上报"哪个站点正在听哪首歌", 5 分钟无心跳自动过期
+    conn.execute("""CREATE TABLE IF NOT EXISTS now_playing(
+        host TEXT NOT NULL,
+        cid TEXT NOT NULL,
+        page TEXT DEFAULT '',
+        song_id INTEGER DEFAULT 0,
+        title TEXT DEFAULT '',
+        artist TEXT DEFAULT '',
+        pos REAL DEFAULT 0,
+        dur REAL DEFAULT 0,
+        playing INTEGER DEFAULT 0,
+        updated_at REAL DEFAULT 0,
+        PRIMARY KEY(host, cid))""")
     # 登录限频表(暴力破解防护):按 IP 或用户名记录失败次数与锁定时间
     conn.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
         key TEXT PRIMARY KEY,
@@ -451,6 +465,18 @@ _EMBED_DEBOUNCE = 5        # 同一站点 5 秒内重复加载只记一次(4 个
 _embed_seen = {}           # host -> 上次写入时间(仅本进程)
 _embed_last_cleanup = 0
 _rl_buckets = {}           # 轻量限频: key -> [窗口起点, 次数]
+_now_playing_cleanup = [0.0]
+
+
+def _norm_host(h):
+    """把 'https://a.com:8080/x' 规整成 'a.com'; 含有非法字符返回空串。"""
+    h = (h or "").strip().lower()
+    if "://" in h:
+        h = h.split("://", 1)[1]
+    h = h.split("/", 1)[0].split(":")[0].strip("[]")[:190]
+    if not h or not all(c.isalnum() or c in ".-_" for c in h):
+        return ""
+    return h
 
 
 def _rate_limited(key, limit, window=60):
@@ -593,6 +619,60 @@ def api_playlist():
         "SELECT id,title,artist,album,url,lrc,cover FROM songs ORDER BY sort,id"
     ).fetchall()
     return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/now-playing", methods=["POST"])
+def api_now_playing():
+    """播放器实时上报: 哪个站点正在听哪首歌。公开接口, 只做短时实况(5 分钟过期)。"""
+    blocked = _embed_domain_blocked()
+    if blocked:
+        return blocked
+    d = request.get_json(silent=True) or {}
+    host = _norm_host(d.get("host")) or _norm_host(_header_host())
+    cid = "".join(c for c in str(d.get("cid") or "")[:32] if c.isalnum())
+    if not host or not cid:
+        return jsonify({"ok": False}), 400
+    # 本机 / 内网调试不计入
+    if host in _EMBED_SKIP_HOSTS:
+        return ("", 204)
+    try:
+        _ip = ipaddress.ip_address(host)
+        if _ip.is_private or _ip.is_loopback or _ip.is_link_local:
+            return ("", 204)
+    except ValueError:
+        pass
+    # 每 IP 限频, 防止公开接口被刷成写库放大器
+    if _rate_limited("np:" + _client_ip(), 300):
+        return ("", 204)
+    try:
+        pos = max(0.0, min(float(d.get("pos") or 0), 86400.0))
+        dur = max(0.0, min(float(d.get("dur") or 0), 86400.0))
+        sid = int(d.get("song_id") or 0)
+    except (TypeError, ValueError):
+        pos, dur, sid = 0.0, 0.0, 0
+    now = time.time()
+    try:
+        cur = db()
+        cur.execute(
+            "INSERT INTO now_playing(host,cid,page,song_id,title,artist,pos,dur,playing,updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(host,cid) DO UPDATE SET "
+            "page=excluded.page,song_id=excluded.song_id,title=excluded.title,"
+            "artist=excluded.artist,pos=excluded.pos,dur=excluded.dur,"
+            "playing=excluded.playing,updated_at=excluded.updated_at",
+            (host, cid, str(d.get("page") or "")[:300], sid,
+             str(d.get("title") or "")[:120], str(d.get("artist") or "")[:120],
+             pos, dur, 1 if d.get("playing") else 0, now))
+        if now - _now_playing_cleanup[0] > 60:
+            _now_playing_cleanup[0] = now
+            cur.execute("DELETE FROM now_playing WHERE updated_at < ?", (now - 300,))
+            n = cur.execute("SELECT COUNT(*) FROM now_playing").fetchone()[0]
+            if n > 2000:
+                cur.execute("DELETE FROM now_playing WHERE (host,cid) NOT IN "
+                            "(SELECT host,cid FROM now_playing ORDER BY updated_at DESC LIMIT 2000)")
+        cur.commit()
+    except Exception as e:  # noqa: BLE001
+        print("[now-playing] failed:", e)
+    return ("", 204)
 
 
 @app.route("/uploads/<path:name>")
@@ -1102,6 +1182,35 @@ def admin_embeds():
             "SELECT COALESCE(SUM(hits),0) FROM embed_sites").fetchone()[0],
     }
     return jsonify({"sites": sites, "stats": stats, "restricted": bool(allowed_raw)})
+
+
+@app.route("/api/admin/now-playing")
+@login_required
+def admin_now_playing():
+    """实时收听聚合: 每个站点当前在听什么(5 分钟无心跳即视为下线)。"""
+    now = time.time()
+    db().execute("DELETE FROM now_playing WHERE updated_at < ?", (now - 300,))
+    db().commit()
+    rows = db().execute("SELECT * FROM now_playing ORDER BY updated_at DESC").fetchall()
+    self_host = (request.host or "").split(":")[0].lower()
+    sites = {}
+    for r in rows:
+        s = sites.get(r["host"])
+        if s is None:
+            s = sites[r["host"]] = {"host": r["host"], "listeners": 0, "playing": 0,
+                                    "is_self": r["host"] == self_host, "now": None}
+        s["listeners"] += 1
+        if r["playing"]:
+            s["playing"] += 1
+        item = {"song_id": r["song_id"], "title": r["title"], "artist": r["artist"],
+                "page": r["page"], "pos": r["pos"], "dur": r["dur"],
+                "playing": bool(r["playing"]), "updated": r["updated_at"]}
+        if s["now"] is None or (item["playing"] and not s["now"]["playing"]):
+            s["now"] = item
+    out = sorted(sites.values(),
+                 key=lambda x: (1 if x["playing"] else 0, (x["now"] or {}).get("updated", 0)),
+                 reverse=True)
+    return jsonify({"sites": out, "ts": int(now)})
 
 
 @app.route("/api/admin/embeds/clear", methods=["POST"])

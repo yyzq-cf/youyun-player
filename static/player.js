@@ -212,6 +212,46 @@
   var $ = function (id) { return document.getElementById(id); };
   var au = $("yy-au"), SONGS = [], idx = -1, mode = 0, lrcLines = [];
   var autoWanted = false, songsReady = false, isAuthFailed = false, unauthAudio = "";
+
+  // ---- 实时收听上报: 后台「嵌入站点 → 正在播放」用 ----
+  var CID = (function () {
+    try {
+      var k = "yy_cid", v = sessionStorage.getItem(k);
+      if (!v) { v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); sessionStorage.setItem(k, v); }
+      return v;
+    } catch (e) { return Math.random().toString(36).slice(2, 12); }
+  })();
+  var npLast = 0;
+  function npPayload(playing) {
+    var s = SONGS[idx] || {};
+    return JSON.stringify({
+      host: location.hostname, page: location.pathname + location.search, cid: CID,
+      song_id: s.id || 0, title: s.title || "", artist: s.artist || "",
+      pos: au.currentTime || 0, dur: au.duration || 0, playing: playing
+    });
+  }
+  function reportNow(force) {
+    if (isAuthFailed || !songsReady || idx < 0) return;
+    var t = Date.now();
+    if (!force && t - npLast < 20000) return;   // 心跳节流: 20 秒一次
+    npLast = t;
+    try {
+      fetch(BASE + "/api/now-playing", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: npPayload(au.paused || au.ended ? 0 : 1), keepalive: true, credentials: "omit"
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function reportStop() {
+    if (isAuthFailed || idx < 0) return;
+    try {
+      fetch(BASE + "/api/now-playing", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: npPayload(0), keepalive: true, credentials: "omit"
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  window.addEventListener("pagehide", reportStop);
   function attemptAuto() {
     if (!autoWanted || !songsReady || !SONGS.length) return;
     if (idx < 0) play(0);
@@ -309,6 +349,7 @@
     idx = i; var s = SONGS[i];
     au.src = s.url.indexOf("http") === 0 ? s.url : BASE + s.url;
     au.play();
+    reportNow(true);
     var cov = $("yy-cover"), note = $("yy-note");
     if (s.cover) {
       cov.src = s.cover.indexOf("http") === 0 ? s.cover : BASE + s.cover;
@@ -390,6 +431,7 @@
   $("yy-seek").oninput = function () { if (au.duration) au.currentTime = this.value / 1000 * au.duration; };
   $("yy-vol").oninput = function () { au.volume = this.value / 100; };
   au.ontimeupdate = function () {
+    reportNow(false);
     $("yy-cur").textContent = fmt(au.currentTime); $("yy-dur").textContent = fmt(au.duration);
     if (au.duration) $("yy-seek").value = Math.floor(au.currentTime / au.duration * 1000);
     if (lrcLines.length) {
@@ -400,8 +442,9 @@
       if (cur >= 0 && kids[cur] && $("yy-lrc").style.display !== "none") kids[cur].scrollIntoView({ block: "center", behavior: "smooth" });
     }
   };
-  au.onplay = function () { $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
-  au.onpause = function () { $("yy-ico-play").style.display = ""; $("yy-ico-pause").style.display = "none"; $("yy-cov").classList.remove("spin"); tab.classList.remove("spin"); };
+  au.onplay = function () { reportNow(true); $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
+  au.onpause = function () { reportNow(true); $("yy-ico-play").style.display = ""; $("yy-ico-pause").style.display = "none"; $("yy-cov").classList.remove("spin"); tab.classList.remove("spin"); };
+  au.addEventListener("seeked", function () { reportNow(true); });
   au.onended = function () { next(true); };
   au.onerror = function () { if (idx >= 0) { $("yy-ar").textContent = "这首加载失败,自动跳下一首…"; setTimeout(function () { next(false); }, 900); } };
 

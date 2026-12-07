@@ -666,6 +666,20 @@
   <div class="tab-pane" id="pane-embeds">
     <div class="card">
       <div class="card-title">
+        <span>🎧 实时收听</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="hint" id="npUpdated" style="margin:0;"></span>
+          <button type="button" class="btn ghost sm" onclick="loadNowPlaying()">↻ 刷新</button>
+        </div>
+      </div>
+      <p class="hint">哪个站点正在听哪首歌。播放器每 20 秒心跳一次，5 分钟没有心跳自动消失；只保留实时状态，不存历史。</p>
+      <div id="npList">
+        <div class="embed-empty"><span class="ico">🎧</span>暂时没人在听</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
         <span>🌐 嵌入站点</span>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn ghost sm" onclick="loadEmbeds()">↻ 刷新</button>
@@ -796,7 +810,15 @@ function switchTab(name) {
   if(targetBtn) targetBtn.classList.add('active');
   const targetPane = document.getElementById(`pane-${name}`);
   if(targetPane) targetPane.classList.add('active');
-  if (name === 'embeds') loadEmbeds();
+  // 实时收听: 只在「嵌入站点」页轮询, 切走就停
+  if (npTimer) { clearInterval(npTimer); npTimer = null; }
+  if (name === 'embeds') {
+    loadEmbeds();
+    loadNowPlaying();
+    npTimer = setInterval(function () {
+      if (document.visibilityState !== 'hidden') loadNowPlaying();
+    }, 10000);
+  }
 }
 
 // ---- 主题切换 (完全修复版: 给 body 加上/移除 dark 类) ----
@@ -1423,6 +1445,63 @@ function clearEmbeds() {
     .then(r => r.json())
     .then(() => { showToast('记录已清空', 'success'); loadEmbeds(); })
     .catch(() => showToast('清空失败', 'error'));
+}
+
+// ---- 实时收听 ----
+let npSites = [];
+let npTimer = null;
+
+function fmtSec(n) {
+  n = Math.floor(n || 0);
+  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+}
+
+function loadNowPlaying() {
+  fetch('/api/admin/now-playing').then(r => r.json()).then(j => {
+    npSites = j.sites || [];
+    const t = j.ts ? new Date(j.ts * 1000) : null;
+    document.getElementById('npUpdated').textContent = t
+      ? '更新于 ' + t.toLocaleTimeString('zh-CN', { hour12: false }) : '';
+    renderNowPlaying();
+  }).catch(() => {});
+}
+
+function renderNowPlaying() {
+  const box = document.getElementById('npList');
+  if (!npSites.length) {
+    box.innerHTML = '<div class="embed-empty"><span class="ico">🎧</span>暂时没人在听</div>';
+    return;
+  }
+  box.innerHTML = `<div class="table-wrap"><table class="embed-table" style="min-width:820px">
+    <colgroup>
+      <col style="width:210px"><col style="width:250px"><col style="width:180px"><col style="width:100px"><col style="width:70px">
+    </colgroup>
+    <thead><tr><th>域名</th><th>正在播放</th><th>进度</th><th>状态</th><th style="text-align:center;">在线</th></tr></thead>
+    <tbody>${npSites.map(s => {
+      const n = s.now || {};
+      const pct = n.dur > 0 ? Math.min(100, Math.round(n.pos / n.dur * 100)) : 0;
+      const status = n.playing
+        ? '<span class="pill ok">▶ 播放中</span>'
+        : '<span class="pill muted">⏸ 暂停</span>';
+      const song = n.title
+        ? `<div style="font-weight:600;word-break:break-all;">${esc(n.title)}</div>
+           <div style="font-size:12px;color:var(--dim);">${esc(n.artist || '—')}</div>`
+        : '<span style="color:var(--dim);">—</span>';
+      const page = n.page ? ` title="${esc(n.page)}"` : '';
+      return `<tr>
+        <td${page}><div class="embed-host">${esc(s.host)}${s.is_self ? '<span class="pill self">本站</span>' : ''}</div>
+          <div style="font-size:11.5px;color:var(--dim);">${n.page ? esc(n.page) : ''}</div></td>
+        <td>${song}</td>
+        <td>
+          <div style="height:6px;background:var(--ghost);border-radius:999px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:999px;transition:width .4s ease;"></div>
+          </div>
+          <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${fmtSec(n.pos)} / ${fmtSec(n.dur)}</div>
+        </td>
+        <td>${status}</td>
+        <td style="text-align:center;font-variant-numeric:tabular-nums;">${s.listeners}</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 
 // ---- 加载与修改账号资料 ----
