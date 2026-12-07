@@ -43,7 +43,7 @@
 #yy-player input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:var(--yy-line);outline:none;cursor:pointer}
 #yy-player input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--yy-accent);cursor:pointer}
 #yy-player .seek{flex:1}
-#yy-player .ctl{display:flex;align-items:center;gap:4px;padding:0 12px 12px}
+#yy-player .ctl{display:flex;align-items:center;gap:3px;padding:0 12px 12px;flex-wrap:nowrap}
 #yy-player .ctl button{background:none;border:0;color:var(--yy-fg);cursor:pointer;padding:6px;border-radius:8px;display:flex}
 #yy-player .ctl button:hover{background:var(--yy-hover)}
 #yy-player .ctl button svg{width:20px;height:20px;fill:currentColor}
@@ -52,7 +52,9 @@
 #yy-player .ctl .play svg{width:22px;height:22px}
 #yy-player .ctl .on{color:var(--yy-accent)}
 #yy-player .ctl #yy-lrcbar-toggle:not(.on){color:var(--yy-dim);opacity:.55}
-#yy-player .vol{width:74px}
+#yy-player .vol{flex:1;min-width:52px;width:auto}
+#yy-player .vol-ico{flex:none;display:flex;align-items:center;color:var(--yy-sub);margin-left:2px}
+#yy-player .vol-ico svg{width:16px;height:16px;fill:currentColor}
 #yy-player .panel{max-height:0;overflow:hidden;transition:max-height .3s ease}
 #yy-player.open .panel{max-height:330px;display:flex;flex-direction:column}
 #yy-player .tabs{display:flex;gap:4px;padding:8px 12px 0}
@@ -105,12 +107,11 @@
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <button id="yy-stop" title="停止" style="margin-right:6px;"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/></svg></button>
+      <button id="yy-stop" title="停止" style="margin-right:2px;"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/></svg></button>
       <button id="yy-lrcbar-toggle" title="歌词条:开">
         <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
       </button>
-      <span style="flex:1"></span>
-      <span style="font-size:11px;color:var(--yy-sub)">音量</span>
+      <span class="vol-ico" title="音量"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></span>
       <input class="vol" id="yy-vol" type="range" min="0" max="100" value="80">
     </div>
     <div class="panel">
