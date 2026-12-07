@@ -672,7 +672,7 @@
           <button type="button" class="btn danger sm" id="btnClearEmbeds" onclick="clearEmbeds()">🗑 清空记录</button>
         </div>
       </div>
-      <p class="hint">记录每个加载了 <code>player.js</code> 的站点：来源域名、加载次数、首次发现与最近活跃时间。数据来自播放器每次加载时的上报，<b>仅用于观测，不作为授权依据</b>——真正拦截请到「域名白名单」配置。</p>
+      <p class="hint">记录每个加载了 <code>player.js</code> 的站点：来源域名、加载次数、首次发现与最近活跃时间。同一站点 5 秒内的重复加载会合并计数，最多保留 500 个站点。<b>数据仅用于观测，不作为授权依据</b>——拦截规则请到「域名白名单」配置。</p>
       <div class="embed-stats">
         <div class="embed-stat accent"><div class="num" id="emTotal">–</div><div class="lbl">累计站点</div></div>
         <div class="embed-stat"><div class="num" id="emToday">–</div><div class="lbl">今日活跃</div></div>

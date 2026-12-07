@@ -12,7 +12,7 @@
   PORT            监听端口(默认 8080)
 数据目录 DATA_DIR(默认 ./data):app.db 数据库、uploads/ 上传文件、.secret 会话密钥
 """
-import os, json, sqlite3, secrets, functools, time, io, base64, datetime, threading, ipaddress
+import os, json, sqlite3, secrets, functools, time, io, base64, datetime, threading, ipaddress, hashlib
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
@@ -56,11 +56,63 @@ AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".wma", ".opus", 
 
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 
+# ---------------- 安全基线配置 ----------------
+app.config.update(
+    # 单次请求体上限(multipart 上传音频可能较大, 可用 MAX_UPLOAD_MB 调整)
+    MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "300")) * 1024 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # 反代 https 部署时设 COOKIE_SECURE=1, 会话 cookie 就只在 https 下发送
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
+)
+
+# JSON 接口单独收得更紧(登录/设置等不需要大 body), 防未登录接口被超大 body 打爆内存
+_JSON_BODY_LIMIT = int(os.environ.get("MAX_JSON_KB", "256")) * 1024
+
+# 只有这些公开只读路径需要跨域: 嵌入站点会从自己域名 fetch 播放器接口
+_CORS_PATHS = ("/api/config", "/api/check-auth", "/api/playlist", "/player.js",
+               "/uploads/", "/music/")
+
+
+@app.before_request
+def _limit_json_body():
+    if request.is_json:
+        try:
+            n = int(request.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            n = 0
+        # 批量导入歌单允许更大(JSON 里带歌词), 其他 JSON 接口一律收紧
+        limit = 8 * 1024 * 1024 if request.path == "/api/admin/import" else _JSON_BODY_LIMIT
+        if n > limit:
+            return jsonify({"error": "payload_too_large",
+                            "msg": f"请求体不能超过 {limit // 1024}KB"}), 413
+
+
 @app.after_request
-def add_cors_headers(response):
-    response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+def add_security_headers(response):
+    path = request.path
+    # 跨域只开给公开只读接口; 不带 Allow-Credentials, 管理接口不参与 CORS
+    if path.startswith(_CORS_PATHS):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    # 动态接口禁止 CDN/浏览器缓存: 避免白名单 403 被缓存后投毒给正常站点
+    if path in ("/api/config", "/api/check-auth", "/api/playlist"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    # 基础安全头
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "").lower()
+    if proto == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
+    # 后台页面禁止被 iframe 嵌套; CSP 用 unsafe-inline 兼容现有的内联脚本/样式
+    if path.startswith("/admin") or path.startswith("/api/admin"):
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data: https: http:; media-src 'self' https:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
     return response
 
 
@@ -185,12 +237,41 @@ LOCK_SECONDS = 300     # 锁定 5 分钟
 ATTEMPT_WINDOW = 60    # 失败计数窗口(秒), 超时自动重置
 
 
+def _trusted_proxy(ip):
+    """本机 / 内网地址才可能是我们的反代(nginx、docker 网桥)。"""
+    try:
+        a = ipaddress.ip_address(ip)
+        return a.is_loopback or a.is_private
+    except ValueError:
+        return False
+
+
 def _client_ip():
-    # 反代链:music.itellyou.ccwu.cc → nginx → 本机, 需取 X-Forwarded-For 首个 IP
+    """取客户端 IP。只信任来自本机/内网反代的 X-Forwarded-For, 并取最后一跳。
+
+    nginx 用 $proxy_add_x_forwarded_for 时会把真实 IP 追加在末尾; 客户端自己伪造的
+    XFF 会被挤到前面。若直接暴露在公网(remote_addr 为公网 IP), 完全忽略该头,
+    否则攻击者可以随便伪造 IP 绕过登录限频, 或栽赃锁定别人的 IP。
+    """
+    ra = (request.remote_addr or "").strip()
     fwd = request.headers.get("X-Forwarded-For", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.remote_addr or "unknown"
+    if fwd and ra and _trusted_proxy(ra):
+        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    return ra or "unknown"
+
+
+# 用户不存在时也跑一次哈希, 避免"用户名是否存在"的响应耗时差异
+_DUMMY_HASH = generate_password_hash(secrets.token_hex(16))
+_last_attempt_prune = 0
+
+
+def _pw_ver(password_hash):
+    """会话指纹: 哈希串的摘要前 16 位。
+    注意不能直接截 password_hash 前缀——werkzeug 的 scrypt 串前缀是一样的
+    ("scrypt:32768:8:1"), 截前缀会导致改密后旧会话仍然有效。"""
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
 
 
 def _login_key(username):
@@ -205,8 +286,23 @@ def _is_locked(key):
     return 0
 
 
+def _prune_attempts(now):
+    """定期清掉过期记录并限制总行数, 防止 login_attempts 无限增长。"""
+    global _last_attempt_prune
+    if now - _last_attempt_prune < 600:
+        return
+    _last_attempt_prune = now
+    db().execute("DELETE FROM login_attempts WHERE updated_at < ?", (now - 86400,))
+    n = db().execute("SELECT COUNT(*) FROM login_attempts").fetchone()[0]
+    if n > 5000:
+        db().execute(
+            "DELETE FROM login_attempts WHERE key NOT IN "
+            "(SELECT key FROM login_attempts ORDER BY updated_at DESC LIMIT 5000)")
+
+
 def _record_fail(key):
     now = time.time()
+    _prune_attempts(now)
     row = db().execute("SELECT fails, updated_at FROM login_attempts WHERE key=?",
                        (key,)).fetchone()
     if not row:
@@ -274,7 +370,6 @@ def api_config():
                     "lrc_karaoke_speed": int(get_setting("lrc_karaoke_speed", "180") or 180),
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
-                    "allowed_domains": get_setting("allowed_domains", ""),
                     "unauthorized_audio": _unauthorized_audio_path()})
 
 
@@ -317,10 +412,30 @@ def _domain_authorized(host):
 # 说明: player.js 每次加载都会带 location.hostname 请求 /api/check-auth,
 # 借此把"谁在用播放器"落到 embed_sites 表。仅观测用途, 不参与授权判断。
 _EMBED_SKIP_HOSTS = {"", "-", "localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"}
+_EMBED_MAX_ROWS = 500      # 最多保留 500 个站点, 防未登录接口被刷爆数据库/后台页面
+_EMBED_TTL_DAYS = 180      # 半年没再出现过的站点自动清理
+_EMBED_DEBOUNCE = 5        # 同一站点 5 秒内重复加载只记一次(4 个 worker 各自计数)
+_embed_seen = {}           # host -> 上次写入时间(仅本进程)
+_embed_last_cleanup = 0
+_rl_buckets = {}           # 轻量限频: key -> [窗口起点, 次数]
+
+
+def _rate_limited(key, limit, window=60):
+    """进程内滑动窗口限频(够用即可, 4 个 worker 各自计数)。"""
+    now = time.time()
+    if len(_rl_buckets) > 20000:
+        _rl_buckets.clear()
+    st = _rl_buckets.get(key)
+    if not st or now - st[0] >= window:
+        _rl_buckets[key] = [now, 1]
+        return False
+    st[1] += 1
+    return st[1] > limit
 
 
 def _record_embed(host, authorized):
     """记录一次播放器加载来源; 任何异常都吞掉, 绝不影响播放器本身。"""
+    global _embed_last_cleanup
     host = (host or "").strip().lower().split(":")[0].strip("[]")[:190]
     if host in _EMBED_SKIP_HOSTS:
         return
@@ -334,10 +449,18 @@ def _record_embed(host, authorized):
             return
     except ValueError:
         pass
+    now = time.time()
+    # 去抖: /api/check-auth 是未登录公开接口, 不做去抖会被刷成写库放大器
+    if now - _embed_seen.get(host, 0) < _EMBED_DEBOUNCE:
+        return
+    if len(_embed_seen) > 4000:
+        _embed_seen.clear()
+    _embed_seen[host] = now
     ref = (request.headers.get("Referer") or "")[:300]
     ua = (request.headers.get("User-Agent") or "")[:200]
     try:
-        db().execute(
+        cur = db()
+        cur.execute(
             "INSERT INTO embed_sites(host,first_seen,last_seen,hits,last_url,ua,last_authorized) "
             "VALUES(?,datetime('now','localtime'),datetime('now','localtime'),1,?,?,?) "
             "ON CONFLICT(host) DO UPDATE SET "
@@ -347,9 +470,51 @@ def _record_embed(host, authorized):
             "  ua=CASE WHEN excluded.ua<>'' THEN excluded.ua ELSE ua END,"
             "  last_authorized=excluded.last_authorized",
             (host, ref, ua, 1 if authorized else 0))
-        db().commit()
+        # 容量 / 过期清理
+        n = cur.execute("SELECT COUNT(*) FROM embed_sites").fetchone()[0]
+        if n > _EMBED_MAX_ROWS:
+            cur.execute(
+                "DELETE FROM embed_sites WHERE host NOT IN "
+                "(SELECT host FROM embed_sites ORDER BY last_seen DESC LIMIT ?)",
+                (_EMBED_MAX_ROWS,))
+        if now - _embed_last_cleanup > 600:
+            _embed_last_cleanup = now
+            cur.execute("DELETE FROM embed_sites WHERE last_seen < "
+                        "datetime('now','localtime',?)", (f"-{_EMBED_TTL_DAYS} days",))
+        cur.commit()
     except Exception as e:  # noqa: BLE001
         print("[embed] record failed:", e)
+
+
+def _header_host():
+    """从 Origin / Referer 取来源域名(不含端口); 取不到返回空串。"""
+    for k in ("Origin", "Referer"):
+        v = request.headers.get(k) or ""
+        if "://" in v:
+            try:
+                return v.split("://", 1)[1].split("/", 1)[0].split(":")[0].lower()
+            except Exception:
+                continue
+    return ""
+
+
+def _embed_domain_blocked():
+    """白名单非空时, 拒绝其它站点通过浏览器直接拉歌单/音频。
+
+    说明: 这只能挡住"浏览器里的盗用"——HTTP 头本身可以伪造, 挡不住 curl。
+    放行: 白名单内域名、本站自身、已登录后台(管理页会加载封面/背景图)、
+    没有任何 Origin/Referer 的请求(普通直接访问)。
+    """
+    allowed = get_setting("allowed_domains", "").strip()
+    if not allowed or session.get("admin"):
+        return None
+    h = _header_host()
+    if not h:
+        return None
+    self_host = (request.host or "").split(":")[0].lower()
+    if h == self_host or _domain_authorized(h):
+        return None
+    return jsonify({"error": "domain_not_authorized", "host": h}), 403
 
 
 @app.route("/api/check-auth")
@@ -376,8 +541,10 @@ def api_check_auth():
         host = q
     allowed = get_setting("allowed_domains", "").strip()
     authorized = _domain_authorized(host) if allowed else True
-    # 顺带记录嵌入站点(统计用途, 不影响授权结果)
-    _record_embed(host, authorized)
+    # 顺带记录嵌入站点(统计用途, 不影响授权结果); 每 IP 每分钟最多记 120 次,
+    # 防止有人拿这个未登录接口当写库放大器
+    if not _rate_limited("embed:" + _client_ip(), 120):
+        _record_embed(host, authorized)
     return jsonify({"authorized": authorized,
                     "host": host,
                     "restricted": bool(allowed),
@@ -386,6 +553,9 @@ def api_check_auth():
 
 @app.route("/api/playlist")
 def api_playlist():
+    blocked = _embed_domain_blocked()
+    if blocked:
+        return blocked
     rows = db().execute(
         "SELECT id,title,artist,album,url,lrc,cover FROM songs ORDER BY sort,id"
     ).fetchall()
@@ -394,6 +564,9 @@ def api_playlist():
 
 @app.route("/uploads/<path:name>")
 def uploads(name):
+    blocked = _embed_domain_blocked()
+    if blocked:
+        return blocked
     try:
         name2 = name.encode("latin-1").decode("utf-8")
         if os.path.exists(os.path.join(UPLOAD_DIR, name2)):
@@ -409,6 +582,9 @@ def music(name):
     WSGI 会用 latin-1 解码 PATH_INFO, 中文文件名需还原为 UTF-8。"""
     if not MUSIC_DIR:
         abort(404)
+    blocked = _embed_domain_blocked()
+    if blocked:
+        return blocked
     try:
         # 若已是正常 unicode(含中文)则直接用; 否则尝试 latin-1->utf-8 还原
         name2 = name.encode("latin-1").decode("utf-8")
@@ -427,8 +603,15 @@ def login_required(f):
         if not session.get("admin"):
             if not is_auth_enabled():
                 return redirect(url_for("setup"))
-            if request.path.startswith("/api/admin"):
+            if request.path.startswith("/api/"):
                 return jsonify({"error": "unauthorized"}), 401
+            return redirect(url_for("admin_login"))
+        # 密码一旦被修改(password_hash 变化), 所有旧会话立即失效, 防被盗 cookie 长期有效
+        row = get_admin_user()
+        if row and session.get("pv") != _pw_ver(row["password_hash"]):
+            session.clear()
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "session_expired", "msg": "密码已变更,请重新登录"}), 401
             return redirect(url_for("admin_login"))
         return f(*a, **kw)
     return wrap
@@ -450,11 +633,15 @@ def setup():
             return jsonify({"error": "邮箱格式不正确"}), 400
         if len(pw) < 6:
             return jsonify({"error": "密码至少6位"}), 400
+        if len(pw) > 256:
+            return jsonify({"error": "密码不能超过256位"}), 400
+        ph = generate_password_hash(pw)
         db().execute(
             "INSERT INTO users(username,email,password_hash) VALUES(?,?,?)",
-            (username, email, generate_password_hash(pw)))
+            (username, email, ph))
         db().commit()
         session["admin"] = True
+        session["pv"] = _pw_ver(ph)
         return jsonify({"ok": True})
     return send_from_directory(app.static_folder, "setup.html")
 
@@ -470,6 +657,13 @@ def admin_login():
         # 阶段2: TOTP 验证码
         pending = session.get("_2fa_pending")
         if pending and data.get("code") is not None:
+            totp_key = "totp:u:%s" % pending.get("user_id")
+            locked_until = _is_locked(totp_key)
+            if locked_until:
+                # 跨会话累计错误: 光换新会话重新输密码也绕不过去
+                session.pop("_2fa_pending", None)
+                return jsonify({"error": "login.locked",
+                                "msg": f"验证码错误次数过多,请 {int(locked_until - time.time())} 秒后再试"}), 429
             try:
                 exp = float(pending.get("expire", 0))
                 if exp < time.time():
@@ -481,11 +675,14 @@ def admin_login():
                 if row and pyotp.TOTP(row["totp_secret"]).verify(code, valid_window=1):
                     session.pop("_2fa_pending", None)
                     session["admin"] = True
+                    session["pv"] = _pw_ver(row["password_hash"])
                     _reset_attempts(_login_key(row["username"]))
+                    _reset_attempts(totp_key)
                     if is_json:
                         return jsonify({"ok": True})
                     return redirect(url_for("admin_page"))
-                # 验证码错误: 保留 2FA 阶段重试, 限制次数
+                # 验证码错误: 会话内最多 5 次, 同时按用户累计(5 次锁 5 分钟)
+                _record_fail(totp_key)
                 attempts = int(pending.get("attempts", 0)) + 1
                 pending["attempts"] = attempts
                 session["_2fa_pending"] = pending
@@ -501,6 +698,8 @@ def admin_login():
         username = (data.get("username") or "").strip()
         pw = data.get("password") or ""
         ukey = _login_key(username)
+        if len(pw) > 256 or len(username) > 64:
+            return jsonify({"error": "用户名或密码错误"}), 401
 
         # 暴力破解锁定检查(用户名维度 + IP 维度)
         locked = _is_locked(ukey) or _is_locked("ip:" + _client_ip())
@@ -511,7 +710,9 @@ def admin_login():
 
         row = db().execute("SELECT * FROM users WHERE username=?",
                            (username,)).fetchone()
-        if row and check_password_hash(row["password_hash"], pw):
+        # 用户不存在时也做一次同代价的哈希校验, 消除"用户名是否存在"的耗时差异
+        pw_ok = check_password_hash(row["password_hash"] if row else _DUMMY_HASH, pw)
+        if row and pw_ok:
             _reset_attempts(ukey)
             _reset_attempts("ip:" + _client_ip())
             # 已启用 2FA → 进入验证码阶段
@@ -524,6 +725,7 @@ def admin_login():
                     return jsonify({"twofa": True, "pending_token": token})
                 return send_from_directory(app.static_folder, "login.html")
             session["admin"] = True
+            session["pv"] = _pw_ver(row["password_hash"])
             if is_json:
                 return jsonify({"ok": True})
             return redirect(url_for("admin_page"))
@@ -562,6 +764,16 @@ def api_account():
             return jsonify({"error": "username_invalid"}), 400
         if email and (email.count("@") != 1 or "." not in email.split("@")[-1]):
             return jsonify({"error": "email_invalid"}), 400
+        # 先校验密码再落库, 避免"旧密码是错的但用户名/邮箱已经被改掉"
+        newpw = data.get("new_password") or ""
+        if newpw:
+            if len(newpw) < 6:
+                return jsonify({"error": "password_short"}), 400
+            if len(newpw) > 256:
+                return jsonify({"error": "password_too_long"}), 400
+            old = data.get("old_password") or ""
+            if not check_password_hash(row["password_hash"], old):
+                return jsonify({"error": "old_password_wrong"}), 400
         # 用户名唯一性(排除自己)
         dup = db().execute(
             "SELECT id FROM users WHERE username=? AND id!=?",
@@ -570,18 +782,13 @@ def api_account():
             return jsonify({"error": "username_taken"}), 400
         db().execute("UPDATE users SET username=?, email=? WHERE id=?",
                      (username, email, row["id"]))
-        db().commit()
-        # 改密码(可选)
-        if data.get("new_password"):
-            np = data.get("new_password")
-            if len(np) < 6:
-                return jsonify({"error": "password_short"}), 400
-            old = data.get("old_password") or ""
-            if not check_password_hash(row["password_hash"], old):
-                return jsonify({"error": "old_password_wrong"}), 400
+        if newpw:
+            ph = generate_password_hash(newpw)
             db().execute("UPDATE users SET password_hash=? WHERE id=?",
-                         (generate_password_hash(np), row["id"]))
-            db().commit()
+                         (ph, row["id"]))
+            # 当前会话跟着更新, 其他旧会话因 pv 不匹配自动失效
+            session["pv"] = _pw_ver(ph)
+        db().commit()
         return jsonify({"ok": True})
     return jsonify({"username": row["username"], "email": row["email"] or ""})
 
@@ -898,6 +1105,23 @@ def admin_logo_upload():
         return jsonify({"logo_square": path})
 
 
+@app.route("/api/admin/bg-upload", methods=["POST"])
+@login_required
+def admin_bg_upload():
+    """上传播放器背景图(设置页「上传背景图」用)。"""
+    f = request.files.get("bg_file")
+    if not f or not f.filename:
+        return jsonify({"error": "没有文件"}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        return jsonify({"error": "背景图只支持 jpg/png/webp/gif"}), 400
+    name = "bg-" + secrets.token_hex(6) + ext
+    f.save(os.path.join(UPLOAD_DIR, name))
+    path = "/uploads/" + name
+    set_setting("bg_image", path)
+    return jsonify({"bg_image": path})
+
+
 @app.route("/api/admin/import", methods=["POST"])
 @login_required
 def admin_import():
@@ -909,6 +1133,8 @@ def admin_import():
     seen = {(r["title"], r["artist"]) for r in
             db().execute("SELECT title,artist FROM songs").fetchall()}
     for s in items:
+        if not isinstance(s, dict):
+            continue
         t = s.get("title") or s.get("t") or ""
         a = s.get("artist") or s.get("a") or ""
         if not t or (t, a) in seen:
