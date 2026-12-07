@@ -657,7 +657,8 @@ def admin_login():
         # 阶段2: TOTP 验证码
         pending = session.get("_2fa_pending")
         if pending and data.get("code") is not None:
-            totp_key = "totp:u:%s" % pending.get("user_id")
+            # 验证码错误计数也按 IP 维度区分: 别人在别的 IP 上撞验证码不会锁住你
+            totp_key = "totp:u:%s|ip:%s" % (pending.get("user_id"), _client_ip())
             locked_until = _is_locked(totp_key)
             if locked_until:
                 # 跨会话累计错误: 光换新会话重新输密码也绕不过去
@@ -700,21 +701,23 @@ def admin_login():
         ukey = _login_key(username)
         if len(pw) > 256 or len(username) > 64:
             return jsonify({"error": "用户名或密码错误"}), 401
-
-        # 暴力破解锁定检查(用户名维度 + IP 维度)
-        locked = _is_locked(ukey) or _is_locked("ip:" + _client_ip())
+        ip = _client_ip()
+        # 锁定维度: 「IP」+「用户名&IP 组合」。不再对用户名做全局锁定,
+        # 别人在别的 IP 上乱试不会把你锁在门外。
+        ckey = "%s|ip:%s" % (ukey, ip)
+        locked = _is_locked(ckey) or _is_locked("ip:" + ip)
         if locked:
             wait = int(locked - time.time())
             return jsonify({"error": "login.locked",
-                            "msg": f"尝试次数过多,账号已锁定,请 {wait} 秒后再试"}), 429
+                            "msg": f"尝试次数过多,请 {wait} 秒后再试"}), 429
 
         row = db().execute("SELECT * FROM users WHERE username=?",
                            (username,)).fetchone()
         # 用户不存在时也做一次同代价的哈希校验, 消除"用户名是否存在"的耗时差异
         pw_ok = check_password_hash(row["password_hash"] if row else _DUMMY_HASH, pw)
         if row and pw_ok:
-            _reset_attempts(ukey)
-            _reset_attempts("ip:" + _client_ip())
+            _reset_attempts(ckey)
+            _reset_attempts("ip:" + ip)
             # 已启用 2FA → 进入验证码阶段
             if row["totp_secret"]:
                 token = secrets.token_hex(32)
@@ -730,9 +733,9 @@ def admin_login():
                 return jsonify({"ok": True})
             return redirect(url_for("admin_page"))
 
-        # 密码错误: 记录失败
-        _record_fail(ukey)
-        _record_fail("ip:" + _client_ip())
+        # 密码错误: 记录失败(组合键 + IP 维度)
+        _record_fail(ckey)
+        _record_fail("ip:" + ip)
         if is_json:
             return jsonify({"error": "用户名或密码错误"}), 401
         return send_from_directory(app.static_folder, "login.html"), 401
