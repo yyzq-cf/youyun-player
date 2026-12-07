@@ -12,7 +12,7 @@
   PORT            监听端口(默认 8080)
 数据目录 DATA_DIR(默认 ./data):app.db 数据库、uploads/ 上传文件、.secret 会话密钥
 """
-import os, json, sqlite3, secrets, functools, time, io, base64, datetime, threading
+import os, json, sqlite3, secrets, functools, time, io, base64, datetime, threading, ipaddress
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, request, session, jsonify, redirect, url_for,
                    send_from_directory, abort, g)
@@ -90,6 +90,11 @@ def _close_db(exc):
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
+    # WAL: 多 worker 并发读写时减少 "database is locked", 统计写入更稳
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except Exception:
+        pass
     conn.execute("""CREATE TABLE IF NOT EXISTS songs(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
@@ -108,6 +113,15 @@ def init_db():
         password_hash TEXT NOT NULL,
         totp_secret TEXT DEFAULT '',
         created_at TEXT DEFAULT (datetime('now','localtime')))""")
+    # 嵌入站点统计: 记录哪些外部域名加载了播放器(纯统计, 不作为授权依据)
+    conn.execute("""CREATE TABLE IF NOT EXISTS embed_sites(
+        host TEXT PRIMARY KEY,
+        first_seen TEXT DEFAULT (datetime('now','localtime')),
+        last_seen TEXT DEFAULT (datetime('now','localtime')),
+        hits INTEGER DEFAULT 0,
+        last_url TEXT DEFAULT '',
+        ua TEXT DEFAULT '',
+        last_authorized INTEGER DEFAULT 1)""")
     # 登录限频表(暴力破解防护):按 IP 或用户名记录失败次数与锁定时间
     conn.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
         key TEXT PRIMARY KEY,
@@ -299,6 +313,45 @@ def _domain_authorized(host):
     return False
 
 
+# ---------------- 嵌入站点统计 ----------------
+# 说明: player.js 每次加载都会带 location.hostname 请求 /api/check-auth,
+# 借此把"谁在用播放器"落到 embed_sites 表。仅观测用途, 不参与授权判断。
+_EMBED_SKIP_HOSTS = {"", "-", "localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"}
+
+
+def _record_embed(host, authorized):
+    """记录一次播放器加载来源; 任何异常都吞掉, 绝不影响播放器本身。"""
+    host = (host or "").strip().lower().split(":")[0].strip("[]")[:190]
+    if host in _EMBED_SKIP_HOSTS:
+        return
+    # host 来自 query 参数, 可被伪造: 只允许域名安全字符, 挡住 XSS 注入尝试
+    if not all(c.isalnum() or c in ".-_" for c in host):
+        return
+    # 内网/回环地址只在自己调试时出现, 不计入统计
+    try:
+        _ip = ipaddress.ip_address(host)
+        if _ip.is_private or _ip.is_loopback or _ip.is_link_local:
+            return
+    except ValueError:
+        pass
+    ref = (request.headers.get("Referer") or "")[:300]
+    ua = (request.headers.get("User-Agent") or "")[:200]
+    try:
+        db().execute(
+            "INSERT INTO embed_sites(host,first_seen,last_seen,hits,last_url,ua,last_authorized) "
+            "VALUES(?,datetime('now','localtime'),datetime('now','localtime'),1,?,?,?) "
+            "ON CONFLICT(host) DO UPDATE SET "
+            "  last_seen=datetime('now','localtime'),"
+            "  hits=hits+1,"
+            "  last_url=CASE WHEN excluded.last_url<>'' THEN excluded.last_url ELSE last_url END,"
+            "  ua=CASE WHEN excluded.ua<>'' THEN excluded.ua ELSE ua END,"
+            "  last_authorized=excluded.last_authorized",
+            (host, ref, ua, 1 if authorized else 0))
+        db().commit()
+    except Exception as e:  # noqa: BLE001
+        print("[embed] record failed:", e)
+
+
 @app.route("/api/check-auth")
 def api_check_auth():
     """前端播放器校验当前页面域名是否获授权。
@@ -323,6 +376,8 @@ def api_check_auth():
         host = q
     allowed = get_setting("allowed_domains", "").strip()
     authorized = _domain_authorized(host) if allowed else True
+    # 顺带记录嵌入站点(统计用途, 不影响授权结果)
+    _record_embed(host, authorized)
     return jsonify({"authorized": authorized,
                     "host": host,
                     "restricted": bool(allowed),
@@ -768,6 +823,58 @@ def admin_settings():
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
                     "allowed_domains": get_setting("allowed_domains", "")})
+
+
+@app.route("/api/admin/embeds")
+@login_required
+def admin_embeds():
+    """嵌入站点统计: 哪些域名加载过播放器。纯观测数据, 不能当授权依据。"""
+    rows = db().execute(
+        "SELECT host,first_seen,last_seen,hits,last_url,ua,last_authorized "
+        "FROM embed_sites ORDER BY last_seen DESC").fetchall()
+    allowed_raw = get_setting("allowed_domains", "").strip()
+    self_host = (request.host or "").split(":")[0].lower()
+    sites, unauth = [], 0
+    for r in rows:
+        h = r["host"]
+        ok = _domain_authorized(h) if allowed_raw else True
+        if not ok:
+            unauth += 1
+        sites.append({"host": h,
+                      "first_seen": r["first_seen"],
+                      "last_seen": r["last_seen"],
+                      "hits": r["hits"],
+                      "last_url": r["last_url"],
+                      "ua": r["ua"],
+                      "last_authorized": bool(r["last_authorized"]),
+                      "allowed": ok,
+                      "is_self": h == self_host})
+    stats = {
+        "total": len(sites),
+        "today": db().execute(
+            "SELECT COUNT(*) FROM embed_sites "
+            "WHERE date(last_seen)=date('now','localtime')").fetchone()[0],
+        "unauthorized": unauth,
+        "hits": db().execute(
+            "SELECT COALESCE(SUM(hits),0) FROM embed_sites").fetchone()[0],
+    }
+    return jsonify({"sites": sites, "stats": stats, "restricted": bool(allowed_raw)})
+
+
+@app.route("/api/admin/embeds/clear", methods=["POST"])
+@login_required
+def admin_embeds_clear():
+    db().execute("DELETE FROM embed_sites")
+    db().commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/embeds/<path:host>", methods=["DELETE"])
+@login_required
+def admin_embeds_delete(host):
+    db().execute("DELETE FROM embed_sites WHERE host=?", (host,))
+    db().commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/logo-upload", methods=["POST"])
