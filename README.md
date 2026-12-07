@@ -131,11 +131,13 @@ youyun-player/
 | `COOKIE_SECURE` | `0` | 设为 `1` 时会话 cookie 只通过 HTTPS 发送（**生产环境反代 https 后建议开启**） |
 | `MAX_UPLOAD_MB` | `300` | 单次上传请求体上限（MB），按最大的音频文件调整 |
 | `MAX_JSON_KB` | `256` | JSON 接口请求体上限（KB），批量导入单独放宽到 8MB |
+| `TRUSTED_PROXIES` | 空 | 反代**不在本机**时（例如另一台机器反代到本机端口），填它的 IP/CIDR（逗号分隔），程序才会信任它传来的 `X-Real-IP`/`X-Forwarded-For`。默认只信任本机与内网 |
 
 ## 🔐 安全部署建议
 
-1. **不要把容器端口直接暴露到公网**：用 nginx / Caddy 反代到 `127.0.0.1:8080`，并只放行 80/443。
-   程序只信任来自本机/内网反代的 `X-Forwarded-For`，但端口直接可达时伪造来源 IP 仍可干扰登录限频。
+1. **不要把容器端口直接暴露到公网**：用 nginx / Caddy 反代，并只放行反代机器的 IP。
+   程序只信任本机/内网反代（或 `TRUSTED_PROXIES` 里列出的反代）传来的 `X-Real-IP`/`XFF`；
+   端口直接可达时，攻击者可以伪造来源 IP 干扰登录限频。
 2. 反代 https 后设置 `COOKIE_SECURE=1`，并让 nginx 传 `X-Forwarded-Proto: https`（用于自动加 HSTS 头）。
 3. 域名白名单是**浏览器级**防护：能挡住其它站点嵌入播放器、直接 fetch 歌单与音频，
    但挡不住会伪造 `Origin`/`Referer` 的脚本（HTTP 头本来就可以伪造）。想彻底私有化，请把播放器放到内网/VPN 后。

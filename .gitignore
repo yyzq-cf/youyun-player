@@ -5,3 +5,4 @@ music/
 __pycache__/
 *.pyc
 data/scan_progress.json
+.env

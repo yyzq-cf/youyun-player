@@ -238,27 +238,60 @@ ATTEMPT_WINDOW = 60    # 失败计数窗口(秒), 超时自动重置
 
 
 def _trusted_proxy(ip):
-    """本机 / 内网地址才可能是我们的反代(nginx、docker 网桥)。"""
+    """判断来源是不是我们自己的反代。
+
+    默认信任本机 + 内网(docker 网桥 / 本机 nginx);
+    如果反代在另一台公网机器上(例如边缘 nginx 反代到本机端口),
+    需要把它的 IP/CIDR 加到环境变量 TRUSTED_PROXIES 里, 例如:
+      TRUSTED_PROXIES=154.201.92.39/32
+    """
     try:
         a = ipaddress.ip_address(ip)
-        return a.is_loopback or a.is_private
+    except ValueError:
+        return False
+    return any(a in n for n in _TRUSTED_NETS)
+
+
+_TRUSTED_NETS = [ipaddress.ip_network(x) for x in
+                 ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+for _s in os.environ.get("TRUSTED_PROXIES", "").replace(";", ",").split(","):
+    _s = _s.strip()
+    if _s:
+        try:
+            _TRUSTED_NETS.append(ipaddress.ip_network(_s, strict=False))
+        except ValueError:
+            print("[proxy] 忽略无效的 TRUSTED_PROXIES 条目:", _s)
+
+
+def _valid_ip(s):
+    try:
+        ipaddress.ip_address(s)
+        return True
     except ValueError:
         return False
 
 
 def _client_ip():
-    """取客户端 IP。只信任来自本机/内网反代的 X-Forwarded-For, 并取最后一跳。
+    """取客户端真实 IP。
 
-    nginx 用 $proxy_add_x_forwarded_for 时会把真实 IP 追加在末尾; 客户端自己伪造的
-    XFF 会被挤到前面。若直接暴露在公网(remote_addr 为公网 IP), 完全忽略该头,
-    否则攻击者可以随便伪造 IP 绕过登录限频, 或栽赃锁定别人的 IP。
+    优先用反代覆盖写入的 X-Real-IP(nginx `proxy_set_header X-Real-IP $remote_addr`
+    会覆盖客户端自带的值, 无法伪造); 没有再用 X-Forwarded-For 的最后一跳。
+    只信任来自本机/内网反代的这两个头——直接暴露公网时一律忽略, 用 remote_addr。
     """
     ra = (request.remote_addr or "").strip()
-    fwd = request.headers.get("X-Forwarded-For", "")
-    if fwd and ra and _trusted_proxy(ra):
-        parts = [p.strip() for p in fwd.split(",") if p.strip()]
-        if parts:
-            return parts[-1][:64]
+    if ra and _trusted_proxy(ra):
+        real = (request.headers.get("X-Real-IP") or "").strip()
+        if real and _valid_ip(real):
+            return real[:64]
+        fwd = request.headers.get("X-Forwarded-For", "")
+        if fwd:
+            parts = [p.strip() for p in fwd.split(",") if p.strip()]
+            # 从右往左取第一个合法公网 IP(跳过内网/回环的反代地址)
+            for p in reversed(parts):
+                if _valid_ip(p) and not _trusted_proxy(p):
+                    return p[:64]
+            if parts:
+                return parts[-1][:64]
     return ra or "unknown"
 
 
