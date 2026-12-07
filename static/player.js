@@ -105,6 +105,7 @@
       <button id="yy-prev" title="上一曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="play" id="yy-play" title="播放/暂停"><svg id="yy-ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="yy-ico-pause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button id="yy-next" title="下一曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <button id="yy-stop" title="停止" style="margin-right:6px;"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/></svg></button>
       <button id="yy-lrcbar-toggle" title="歌词条:开">
         <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
       </button>
@@ -405,6 +406,16 @@
     if (au.paused) au.play(); else au.pause();
   };
   $("yy-next").onclick = function () { next(false); };
+  $("yy-stop").onclick = function () {
+    // 停止: 暂停并回到开头(区别于暂停, 暂停保留进度)
+    if (idx < 0) return;
+    au.pause();
+    try { au.currentTime = 0; } catch (e) {}
+    $("yy-cur").textContent = fmt(0);
+    $("yy-seek").value = 0;
+    barCur = -2; barCharIdx = -1;
+    reportNow(true);
+  };
   $("yy-prev").onclick = function () { if (idx >= 0) play((idx - 1 + SONGS.length) % SONGS.length); };
   $("yy-lrcbar-toggle").onclick = function () {
     barOn = !barOn;
