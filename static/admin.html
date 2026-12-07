@@ -423,7 +423,6 @@
     <button class="tab-btn" onclick="switchTab('embeds')">🌐 嵌入站点</button>
     <button class="tab-btn" onclick="switchTab('stats')">📊 数据报表</button>
     <button class="tab-btn" onclick="switchTab('account')">👤 账号设置</button>
-    <button class="tab-btn" onclick="switchTab('import')">📦 批量导入</button>
   </div>
 
   <!-- Tab 1: 歌曲管理 -->
@@ -453,6 +452,22 @@
           <div style="flex:none; align-self:flex-end;"><button type="submit" class="btn">添加歌曲</button></div>
         </div>
       </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title" style="cursor:pointer;" onclick="toggleImport()">
+        <span>📦 批量导入 <small style="font-size:12.5px; font-weight:normal; color:var(--sub); margin-left:6px;">粘贴 JSON 批量添加歌曲</small></span>
+        <button type="button" class="btn ghost sm" id="btnImportToggle">展开 ▾</button>
+      </div>
+      <div id="importBox" style="display:none;">
+        <p class="hint">支持粘贴 JSON 数组，格式样例：<code>[{"title":"歌名","artist":"歌手","album":"专辑","url":"https://…","lrc":"歌词"}]</code>，同名同歌手自动去重。</p>
+        <div class="form-group" style="margin-top:12px;">
+          <textarea id="importText" style="height:180px;" placeholder='[{"title":"…", "artist":"…", "url":"https://…"}]'></textarea>
+        </div>
+        <div style="text-align:right;">
+          <button type="button" class="btn" id="btnImport">开始导入</button>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -830,19 +845,6 @@
     </div>
   </div>
 
-  <!-- Tab 5: 批量导入 -->
-  <div class="tab-pane" id="pane-import">
-    <div class="card">
-      <div class="card-title">JSON 格式批量导入</div>
-      <p class="hint">支持粘贴 JSON 格式的歌曲数组，格式样例：<code>[{"title":"歌名","artist":"歌手","album":"专辑","url":"https://…","lrc":"歌词"}]</code>，同名同歌手自动去重。</p>
-      <div class="form-group" style="margin-top: 12px;">
-        <textarea id="importText" style="height: 180px;" placeholder='[{"title":"…", "artist":"…", "url":"https://…"}]'></textarea>
-      </div>
-      <div style="text-align: right;">
-        <button type="button" class="btn" id="btnImport">开始导入</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <script>
@@ -1136,6 +1138,15 @@ document.getElementById('addForm').onsubmit = function(e) {
       }
     });
 };
+
+// ---- 批量导入(折叠在歌曲管理里) ----
+function toggleImport() {
+  const box = document.getElementById('importBox');
+  const btn = document.getElementById('btnImportToggle');
+  const open = box.style.display !== 'none';
+  box.style.display = open ? 'none' : '';
+  btn.textContent = open ? '展开 ▾' : '收起 ▴';
+}
 
 // ---- 批量导入 ----
 document.getElementById('btnImport').onclick = function() {
