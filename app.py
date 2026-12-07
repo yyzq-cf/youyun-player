@@ -1302,7 +1302,7 @@ def admin_embeds():
 @app.route("/api/admin/now-playing")
 @login_required
 def admin_now_playing():
-    """实时收听聚合: 每个站点当前在听什么(5 分钟无心跳即视为下线)。"""
+    """实时收听: 按「站点 → 歌曲」聚合, 同一站点不同人听不同歌会分行显示。"""
     now = time.time()
     db().execute("DELETE FROM now_playing WHERE updated_at < ?", (now - 300,))
     db().commit()
@@ -1313,18 +1313,39 @@ def admin_now_playing():
         s = sites.get(r["host"])
         if s is None:
             s = sites[r["host"]] = {"host": r["host"], "listeners": 0, "playing": 0,
-                                    "is_self": r["host"] == self_host, "now": None}
+                                    "is_self": r["host"] == self_host, "tracks": {}}
         s["listeners"] += 1
         if r["playing"]:
             s["playing"] += 1
-        item = {"song_id": r["song_id"], "title": r["title"], "artist": r["artist"],
-                "page": r["page"], "pos": r["pos"], "dur": r["dur"],
-                "playing": bool(r["playing"]), "updated": r["updated_at"]}
-        if s["now"] is None or (item["playing"] and not s["now"]["playing"]):
-            s["now"] = item
-    out = sorted(sites.values(),
-                 key=lambda x: (1 if x["playing"] else 0, (x["now"] or {}).get("updated", 0)),
-                 reverse=True)
+        key = (r["song_id"], r["title"])
+        t = s["tracks"].get(key)
+        if t is None:
+            s["tracks"][key] = {"song_id": r["song_id"], "title": r["title"],
+                                "artist": r["artist"], "page": r["page"],
+                                "listeners": 1, "playing": 1 if r["playing"] else 0,
+                                "pos": r["pos"], "dur": r["dur"],
+                                "updated": r["updated_at"], "_rep": bool(r["playing"])}
+        else:
+            t["listeners"] += 1
+            if r["playing"]:
+                t["playing"] += 1
+            # 代表行: 优先正在播放的最新一条, 否则取最新一条
+            newer = bool(r["playing"]) == t["_rep"] and r["updated_at"] > t["updated"]
+            better = bool(r["playing"]) and not t["_rep"]
+            if better or newer:
+                t.update(artist=r["artist"], page=r["page"], pos=r["pos"],
+                         dur=r["dur"], updated=r["updated_at"], _rep=bool(r["playing"]))
+    out = []
+    for s in sites.values():
+        tracks = list(s.pop("tracks").values())
+        for t in tracks:
+            t.pop("_rep", None)
+        tracks.sort(key=lambda x: (1 if x["playing"] else 0, x["listeners"], x["updated"]),
+                    reverse=True)
+        s["tracks"] = tracks
+        s["updated"] = max((t["updated"] for t in tracks), default=0)
+        out.append(s)
+    out.sort(key=lambda x: (1 if x["playing"] else 0, x["updated"]), reverse=True)
     return jsonify({"sites": out, "ts": int(now)})
 
 

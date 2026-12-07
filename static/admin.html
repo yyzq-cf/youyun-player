@@ -1553,42 +1553,48 @@ function renderNowPlaying() {
     box.innerHTML = '<div class="embed-empty"><span class="ico">🎧</span>暂时没人在听</div>';
     return;
   }
-  box.innerHTML = `<div class="table-wrap"><table class="embed-table" style="min-width:820px">
+  box.innerHTML = `<div class="table-wrap"><table class="embed-table" style="min-width:840px">
     <colgroup>
-      <col style="width:210px"><col style="width:250px"><col style="width:180px"><col style="width:100px"><col style="width:70px">
+      <col style="width:200px"><col style="width:250px"><col style="width:170px"><col style="width:100px"><col style="width:70px">
     </colgroup>
-    <thead><tr><th>域名</th><th>正在播放</th><th>进度</th><th>状态</th><th style="text-align:center;">在线</th></tr></thead>
+    <thead><tr><th>域名</th><th>正在播放</th><th>进度</th><th>状态</th><th style="text-align:center;">听众</th></tr></thead>
     <tbody>${npSites.map(s => {
-      const n = s.now || {};
-      // 服务端只存"最后一次心跳时的进度", 播放中按时间往上推算, 这样 1 秒刷新也不用心跳
-      let pos = n.pos || 0;
-      if (n.playing && n.updated) {
-        const adv = Math.max(0, (Date.now() / 1000 + npSkew) - n.updated);
-        pos = pos + adv;
-        if (n.dur) pos = Math.min(pos, n.dur);
-      }
-      const pct = n.dur > 0 ? Math.min(100, Math.round(pos / n.dur * 100)) : 0;
-      const status = n.playing
-        ? '<span class="pill ok">▶ 播放中</span>'
-        : '<span class="pill muted">⏸ 暂停</span>';
-      const song = n.title
-        ? `<div style="font-weight:600;word-break:break-all;">${esc(n.title)}</div>
-           <div style="font-size:12px;color:var(--dim);">${esc(n.artist || '—')}</div>`
-        : '<span style="color:var(--dim);">—</span>';
-      const page = n.page ? ` title="${esc(n.page)}"` : '';
-      return `<tr>
-        <td${page}><div class="embed-host">${esc(s.host)}${s.is_self ? '<span class="pill self">本站</span>' : ''}</div>
-          <div style="font-size:11.5px;color:var(--dim);">${n.page ? esc(n.page) : ''}</div></td>
-        <td>${song}</td>
-        <td>
-          <div style="height:6px;background:var(--ghost);border-radius:999px;overflow:hidden;">
-            <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:999px;transition:width .4s ease;"></div>
-          </div>
-          <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${fmtSec(pos)} / ${fmtSec(n.dur)}</div>
-        </td>
-        <td>${status}</td>
-        <td style="text-align:center;font-variant-numeric:tabular-nums;">${s.listeners}</td>
-      </tr>`;
+      const tracks = s.tracks || [];
+      if (!tracks.length) return '';
+      return tracks.map((n, i) => {
+        // 服务端只存"最后一次心跳时的进度", 播放中按时间往上推算, 1 秒刷新也不用心跳
+        let pos = n.pos || 0;
+        if (n.playing && n.updated) {
+          const adv = Math.max(0, (Date.now() / 1000 + npSkew) - n.updated);
+          pos = pos + adv;
+          if (n.dur) pos = Math.min(pos, n.dur);
+        }
+        const pct = n.dur > 0 ? Math.min(100, Math.round(pos / n.dur * 100)) : 0;
+        const status = n.playing >= n.listeners
+          ? '<span class="pill ok">▶ 播放中</span>'
+          : (n.playing > 0
+            ? `<span class="pill ok">▶ ${n.playing}</span> <span class="pill muted">⏸ ${n.listeners - n.playing}</span>`
+            : '<span class="pill muted">⏸ 暂停</span>');
+        const hostCell = i === 0 ? `<td rowspan="${tracks.length}" style="vertical-align:top;">
+            <div class="embed-host">${esc(s.host)}${s.is_self ? '<span class="pill self">本站</span>' : ''}</div>
+            <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${s.listeners} 人在线${tracks.length > 1 ? ' · ' + tracks.length + ' 首' : ''}</div>
+          </td>` : '';
+        return `<tr>
+          ${hostCell}
+          <td>
+            <div style="font-weight:600;word-break:break-all;">${esc(n.title || '未知歌曲')}</div>
+            <div style="font-size:12px;color:var(--dim);">${esc(n.artist || '—')}${n.page ? ' · ' + esc(n.page) : ''}</div>
+          </td>
+          <td>
+            <div style="height:6px;background:var(--ghost);border-radius:999px;overflow:hidden;">
+              <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:999px;transition:width .4s ease;"></div>
+            </div>
+            <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${fmtSec(pos)} / ${fmtSec(n.dur)}</div>
+          </td>
+          <td>${status}</td>
+          <td style="text-align:center;font-variant-numeric:tabular-nums;">${n.listeners}</td>
+        </tr>`;
+      }).join('');
     }).join('')}</tbody></table></div>`;
 }
 
