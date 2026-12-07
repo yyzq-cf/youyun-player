@@ -50,9 +50,9 @@ jobs:
           push: true
           build-args: |
             APP_VERSION=${{ steps.version.outputs.TAG }}
+          # 只推 amd64 专用 tag; latest / 版本号 tag 交给最后的 manifest 步骤合成,
+          # 否则两个架构会互相覆盖同一个 tag
           tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
             ${{ env.IMAGE_NAME }}:latest-amd64
           platforms: linux/amd64
 
@@ -64,21 +64,31 @@ jobs:
           build-args: |
             APP_VERSION=${{ steps.version.outputs.TAG }}
           tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
             ${{ env.IMAGE_NAME }}:latest-arm64
           platforms: linux/arm64
 
       - name: Create manifest list
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.TAG }}
-          platforms: linux/amd64,linux/arm64
-          load: false
+        env:
+          TAG: ${{ steps.version.outputs.TAG }}
+        run: |
+          # 用已推送的两个架构镜像直接合成 manifest, 不再重复构建.
+          # 之前这里用 build-push-action 重新构建, 会丢掉 APP_VERSION 构建参数,
+          # 导致容器内 VERSION 变成 UTC 时间而不是 Release tag.
+          docker buildx imagetools create \
+            -t "${IMAGE_NAME}:latest" \
+            -t "${IMAGE_NAME}:${TAG}" \
+            "${IMAGE_NAME}:latest-amd64" \
+            "${IMAGE_NAME}:latest-arm64"
+
+      - name: Verify image version
+        env:
+          TAG: ${{ steps.version.outputs.TAG }}
+        run: |
+          # 校验镜像内 VERSION 文件与 Release tag 一致(多架构下取 amd64 即可)
+          docker pull "${IMAGE_NAME}:${TAG}" --platform linux/amd64 >/dev/null
+          BUILT=$(docker run --rm --platform linux/amd64 --entrypoint cat "${IMAGE_NAME}:${TAG}" /app/VERSION)
+          echo "image VERSION = ${BUILT}, release TAG = ${TAG}"
+          [ "${BUILT}" = "${TAG}" ] || { echo "::error::镜像版本号与 tag 不一致"; exit 1; }
 
       - name: Create Git tag and Release
         env:
