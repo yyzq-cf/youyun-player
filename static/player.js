@@ -233,7 +233,7 @@
   function reportNow(force) {
     if (isAuthFailed || !songsReady || idx < 0) return;
     var t = Date.now();
-    if (!force && t - npLast < 20000) return;   // 心跳节流: 20 秒一次
+    if (!force && t - npLast < 10000) return;   // 心跳节流: 10 秒一次(进度由后台按时间推算, 1 秒刷新)
     npLast = t;
     try {
       fetch(BASE + "/api/now-playing", {
@@ -252,6 +252,26 @@
     } catch (e) {}
   }
   window.addEventListener("pagehide", reportStop);
+
+  // ---- 播放事件(报表用): 真正开始播放才记一次, 同一首 1 分钟内不重复 ----
+  var peKey = "", peAt = 0;
+  function reportPlay() {
+    if (isAuthFailed || !songsReady || idx < 0) return;
+    var s = SONGS[idx]; if (!s) return;
+    var k = String(s.id || 0) + "@" + idx;
+    var t = Date.now();
+    if (k === peKey && t - peAt < 60000) return;
+    peKey = k; peAt = t;
+    try {
+      fetch(BASE + "/api/play-event", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          host: location.hostname, page: location.pathname + location.search, cid: CID,
+          song_id: s.id || 0, title: s.title || "", artist: s.artist || ""
+        }), keepalive: true, credentials: "omit"
+      }).catch(function () {});
+    } catch (e) {}
+  }
   function attemptAuto() {
     if (!autoWanted || !songsReady || !SONGS.length) return;
     if (idx < 0) play(0);
@@ -442,7 +462,7 @@
       if (cur >= 0 && kids[cur] && $("yy-lrc").style.display !== "none") kids[cur].scrollIntoView({ block: "center", behavior: "smooth" });
     }
   };
-  au.onplay = function () { reportNow(true); $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
+  au.onplay = function () { reportNow(true); reportPlay(); $("yy-ico-play").style.display = "none"; $("yy-ico-pause").style.display = ""; $("yy-cov").classList.add("spin"); tab.classList.add("spin"); };
   au.onpause = function () { reportNow(true); $("yy-ico-play").style.display = ""; $("yy-ico-pause").style.display = "none"; $("yy-cov").classList.remove("spin"); tab.classList.remove("spin"); };
   au.addEventListener("seeked", function () { reportNow(true); });
   au.onended = function () { next(true); };

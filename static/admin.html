@@ -277,6 +277,31 @@
   .embed-empty .ico { display: block; font-size: 28px; margin-bottom: 8px; opacity: .85; }
   .embed-empty b { color: var(--sub); }
 
+  /* 数据报表 */
+  .stats-range { display: flex; gap: 4px; background: var(--field); border: 1px solid var(--card-border); border-radius: 8px; padding: 3px; }
+  .stats-range button { border: 0; background: transparent; color: var(--sub); font-size: 12.5px; padding: 5px 12px; border-radius: 6px; cursor: pointer; transition: .15s; }
+  .stats-range button:hover { color: var(--fg); }
+  .stats-range button.active { background: var(--accent); color: #fff; }
+  .stats-trend { display: flex; align-items: flex-end; gap: 3px; height: 130px; margin: 6px 0 22px; padding: 10px 12px 22px; background: var(--field); border: 1px solid var(--card-border); border-radius: 10px; }
+  .stats-trend .bar { flex: 1; background: var(--accent); opacity: .7; border-radius: 3px 3px 0 0; min-height: 2px; position: relative; transition: opacity .15s; }
+  .stats-trend .bar:hover { opacity: 1; }
+  .stats-trend .bar i { position: absolute; bottom: -17px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: var(--dim); font-style: normal; white-space: nowrap; }
+  .stats-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; }
+  @media (max-width: 820px) { .stats-grid { grid-template-columns: 1fr; } }
+  .stats-sub { font-size: 14px; font-weight: 600; margin: 4px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .stats-scroll { max-height: 560px; overflow: auto; border: 1px solid var(--card-border); border-radius: 10px; }
+  .stats-scroll thead th { position: sticky; top: 0; z-index: 1; }
+  .rank-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .rank-row:last-child { border-bottom: 0; }
+  .rank-no { flex: none; width: 24px; text-align: center; font-weight: 700; color: var(--dim); font-size: 12px; }
+  .rank-no.top1 { color: #f59e0b; } .rank-no.top2 { color: #94a3b8; } .rank-no.top3 { color: #b45309; }
+  .rank-main { flex: 1; min-width: 0; }
+  .rank-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-sub { font-size: 11.5px; color: var(--dim); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-bar { height: 5px; background: var(--ghost); border-radius: 999px; margin-top: 4px; overflow: hidden; }
+  .rank-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+  .rank-val { flex: none; width: 62px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
   /* 头像或卡片 Icon */
   .acct-av { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #8b5cf6); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex: none; }
 
@@ -396,6 +421,7 @@
     <button class="tab-btn" onclick="switchTab('settings')">⚙️ 播放器设置</button>
     <button class="tab-btn" onclick="switchTab('domains')">🛡️ 域名白名单</button>
     <button class="tab-btn" onclick="switchTab('embeds')">🌐 嵌入站点</button>
+    <button class="tab-btn" onclick="switchTab('stats')">📊 数据报表</button>
     <button class="tab-btn" onclick="switchTab('account')">👤 账号设置</button>
     <button class="tab-btn" onclick="switchTab('import')">📦 批量导入</button>
   </div>
@@ -703,6 +729,41 @@
     </div>
   </div>
 
+  <!-- Tab: 数据报表 -->
+  <div class="tab-pane" id="pane-stats">
+    <div class="card">
+      <div class="card-title">
+        <span>📊 数据报表</span>
+        <div class="stats-range" id="statsRange">
+          <button type="button" class="active" data-w="24h">24 小时</button>
+          <button type="button" data-w="7d">7 天</button>
+          <button type="button" data-w="30d">30 天</button>
+          <button type="button" data-w="all">全部</button>
+        </div>
+      </div>
+      <p class="hint">播放器每次真正开始播放记一次（同一人同一首 1 分钟内去重）。地域按 IP 库离线解析：国内精确到省，国外到国家。</p>
+      <div class="embed-stats">
+        <div class="embed-stat accent"><div class="num" id="stPlays">–</div><div class="lbl">播放次数</div></div>
+        <div class="embed-stat"><div class="num" id="stSongs">–</div><div class="lbl">听过的歌曲</div></div>
+        <div class="embed-stat"><div class="num" id="stListeners">–</div><div class="lbl">独立听众</div></div>
+        <div class="embed-stat"><div class="num" id="stHosts">–</div><div class="lbl">来源站点</div></div>
+      </div>
+      <div class="stats-trend" id="statsTrend"></div>
+      <div class="stats-grid">
+        <div>
+          <div class="stats-sub">🎵 歌曲 Top 100</div>
+          <div class="stats-scroll" id="statsSongs"></div>
+        </div>
+        <div>
+          <div class="stats-sub">🎤 热门歌手</div>
+          <div id="statsArtists" style="border:1px solid var(--card-border);border-radius:10px;"></div>
+          <div class="stats-sub" style="margin-top:18px;">📍 地域排行 <span class="hint" id="geoHint" style="margin:0;font-weight:normal;"></span></div>
+          <div id="statsRegions" style="border:1px solid var(--card-border);border-radius:10px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Tab 4: 账号设置 -->
   <div class="tab-pane" id="pane-account">
     <div class="card">
@@ -812,13 +873,19 @@ function switchTab(name) {
   if(targetPane) targetPane.classList.add('active');
   // 实时收听: 只在「嵌入站点」页轮询, 切走就停
   if (npTimer) { clearInterval(npTimer); npTimer = null; }
+  if (npTick) { clearInterval(npTick); npTick = null; }
   if (name === 'embeds') {
     loadEmbeds();
     loadNowPlaying();
+    // 每 10 秒向服务器要一次状态, 每秒在本地把进度往前推(不额外发请求)
     npTimer = setInterval(function () {
       if (document.visibilityState !== 'hidden') loadNowPlaying();
     }, 10000);
+    npTick = setInterval(function () {
+      if (document.visibilityState !== 'hidden' && npSites.length) renderNowPlaying();
+    }, 1000);
   }
+  if (name === 'stats') loadStats(statsWin);
 }
 
 // ---- 主题切换 (完全修复版: 给 body 加上/移除 dark 类) ----
@@ -1450,6 +1517,8 @@ function clearEmbeds() {
 // ---- 实时收听 ----
 let npSites = [];
 let npTimer = null;
+let npTick = null;
+let npSkew = 0;   // 服务器时间 - 本地时间(秒), 用来推算进度
 
 function fmtSec(n) {
   n = Math.floor(n || 0);
@@ -1460,6 +1529,7 @@ function loadNowPlaying() {
   fetch('/api/admin/now-playing').then(r => r.json()).then(j => {
     npSites = j.sites || [];
     const t = j.ts ? new Date(j.ts * 1000) : null;
+    npSkew = j.ts ? j.ts - Date.now() / 1000 : 0;
     document.getElementById('npUpdated').textContent = t
       ? '更新于 ' + t.toLocaleTimeString('zh-CN', { hour12: false }) : '';
     renderNowPlaying();
@@ -1479,7 +1549,14 @@ function renderNowPlaying() {
     <thead><tr><th>域名</th><th>正在播放</th><th>进度</th><th>状态</th><th style="text-align:center;">在线</th></tr></thead>
     <tbody>${npSites.map(s => {
       const n = s.now || {};
-      const pct = n.dur > 0 ? Math.min(100, Math.round(n.pos / n.dur * 100)) : 0;
+      // 服务端只存"最后一次心跳时的进度", 播放中按时间往上推算, 这样 1 秒刷新也不用心跳
+      let pos = n.pos || 0;
+      if (n.playing && n.updated) {
+        const adv = Math.max(0, (Date.now() / 1000 + npSkew) - n.updated);
+        pos = pos + adv;
+        if (n.dur) pos = Math.min(pos, n.dur);
+      }
+      const pct = n.dur > 0 ? Math.min(100, Math.round(pos / n.dur * 100)) : 0;
       const status = n.playing
         ? '<span class="pill ok">▶ 播放中</span>'
         : '<span class="pill muted">⏸ 暂停</span>';
@@ -1496,13 +1573,93 @@ function renderNowPlaying() {
           <div style="height:6px;background:var(--ghost);border-radius:999px;overflow:hidden;">
             <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:999px;transition:width .4s ease;"></div>
           </div>
-          <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${fmtSec(n.pos)} / ${fmtSec(n.dur)}</div>
+          <div style="font-size:11.5px;color:var(--dim);margin-top:3px;">${fmtSec(pos)} / ${fmtSec(n.dur)}</div>
         </td>
         <td>${status}</td>
         <td style="text-align:center;font-variant-numeric:tabular-nums;">${s.listeners}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
+
+// ---- 数据报表 ----
+let statsWin = '24h';
+
+function loadStats(w) {
+  if (w) statsWin = w;
+  document.querySelectorAll('#statsRange button').forEach(b =>
+    b.classList.toggle('active', b.dataset.w === statsWin));
+  fetch('/api/admin/stats?window=' + statsWin).then(r => r.json())
+    .then(renderStats)
+    .catch(() => showToast('报表加载失败', 'error'));
+}
+
+function fmtTimeShort(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderStats(j) {
+  const T = j.totals || {};
+  document.getElementById('stPlays').textContent = T.plays || 0;
+  document.getElementById('stSongs').textContent = T.songs || 0;
+  document.getElementById('stListeners').textContent = T.listeners || 0;
+  document.getElementById('stHosts').textContent = T.hosts || 0;
+  document.getElementById('geoHint').textContent = j.geo_enabled ? '' : '（IP 库未加载，地域显示为未知）';
+
+  // 趋势柱状图
+  const trend = j.trend || [];
+  const max = Math.max(1, ...trend.map(t => t.plays));
+  const step = Math.max(1, Math.ceil(trend.length / 12));
+  document.getElementById('statsTrend').innerHTML = trend.length ? trend.map((t, i) => {
+    const h = Math.max(2, Math.round(t.plays / max * 100));
+    const showLabel = i % step === 0 || i === trend.length - 1;
+    return `<div class="bar" style="height:${h}%" title="${t.label}：${t.plays} 次">
+      ${showLabel ? `<i>${t.label}</i>` : ''}</div>`;
+  }).join('') : '<div class="hint" style="margin:auto;">暂无数据</div>';
+
+  // 歌曲 Top 100
+  const songs = j.songs || [];
+  const sMax = Math.max(1, ...songs.map(s => s.plays));
+  document.getElementById('statsSongs').innerHTML = songs.length ? `<table class="embed-table" style="min-width:0">
+    <thead><tr><th style="width:44px;">#</th><th>歌曲</th><th style="width:70px;">播放</th><th style="width:70px;text-align:right;">占比</th></tr></thead>
+    <tbody>${songs.map((s, i) => `<tr>
+      <td><span class="rank-no ${i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : ''}">${i + 1}</span></td>
+      <td>
+        <div class="rank-name" title="${esc(s.title)}">${esc(s.title)}</div>
+        <div class="rank-sub">${esc(s.artist)} · ${s.hosts} 个站点 · 最近 ${fmtTimeShort(s.last_ts)}</div>
+        <div class="rank-bar"><i style="width:${Math.round(s.plays / sMax * 100)}%"></i></div>
+      </td>
+      <td style="font-variant-numeric:tabular-nums;">${s.plays}</td>
+      <td style="text-align:right;color:var(--sub);">${T.plays ? (s.plays / T.plays * 100).toFixed(1) + '%' : '—'}</td>
+    </tr>`).join('')}</tbody></table>`
+    : '<div class="embed-empty" style="border:0;"><span class="ico">🎵</span>这个时间段还没有播放记录</div>';
+
+  // 歌手 / 地域
+  const listHtml = (rows, subFn) => {
+    if (!rows.length) return '<div class="embed-empty" style="border:0;background:transparent;"><span class="ico">—</span>暂无数据</div>';
+    const mx = Math.max(1, ...rows.map(r => r.plays));
+    return rows.map((r, i) => `<div class="rank-row">
+      <div class="rank-no ${i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : ''}">${i + 1}</div>
+      <div class="rank-main">
+        <div class="rank-name">${esc(r.name)}</div>
+        <div class="rank-sub">${subFn(r)}</div>
+        <div class="rank-bar"><i style="width:${Math.round(r.plays / mx * 100)}%"></i></div>
+      </div>
+      <div class="rank-val">${r.plays}</div>
+    </div>`).join('');
+  };
+  document.getElementById('statsArtists').innerHTML =
+    listHtml(j.artists || [], r => `${r.songs} 首歌 · ${r.hosts} 个站点`);
+  document.getElementById('statsRegions').innerHTML =
+    listHtml(j.regions || [], r => `${r.listeners} 位听众`);
+}
+
+document.getElementById('statsRange').addEventListener('click', function (e) {
+  const b = e.target.closest('button[data-w]');
+  if (b) loadStats(b.dataset.w);
+});
 
 // ---- 加载与修改账号资料 ----
 function loadAccount() {

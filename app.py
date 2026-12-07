@@ -54,6 +54,49 @@ VERSION = _detect_version()
 MUSIC_DIR = os.environ.get("MUSIC_DIR", "")
 AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".wma", ".opus", ".ape"}
 
+# ---------------- 离线 IP 地理位置(ip2region) ----------------
+# 数据文件随镜像打包在 /app/geo/, 查不到(文件缺失/内网/保留地址)就返回空
+GEO_DIR = os.environ.get("GEOIP_DIR", os.path.join(BASE, "geo"))
+_geo_searchers = {}
+try:
+    from ip2region import searcher as _ip2r_searcher, util as _ip2r_util
+    for _ver, _fname in ((4, "ip2region_v4.xdb"), (6, "ip2region_v6.xdb")):
+        _p = os.path.join(GEO_DIR, _fname)
+        if os.path.exists(_p):
+            try:
+                _geo_searchers[_ver] = _ip2r_searcher.new_with_file_only(
+                    _ip2r_util.IPv4 if _ver == 4 else _ip2r_util.IPv6, _p)
+            except Exception as _e:  # noqa: BLE001
+                print(f"[geo] 加载 {_fname} 失败:", _e)
+except Exception as _e:  # noqa: BLE001
+    print("[geo] ip2region 不可用:", _e)
+
+
+def _geo_lookup(ip):
+    """返回 (国家, 省/州, 城市); 查不到返回空字符串。"""
+    if not _geo_searchers or not ip:
+        return ("", "", "")
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ("", "", "")
+    s = _geo_searchers.get(addr.version)
+    if not s:
+        return ("", "", "")
+    try:
+        raw = s.search(str(addr)) or ""
+    except Exception:  # noqa: BLE001
+        return ("", "", "")
+    parts = raw.split("|")
+    if len(parts) < 3:
+        return ("", "", "")
+
+    def _clean(x):
+        x = (x or "").strip()
+        return "" if x in ("0", "-", "内网IP", "局域网", "保留地址") else x
+
+    return (_clean(parts[0]), _clean(parts[1]), _clean(parts[2]))
+
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 
 # ---------------- 安全基线配置 ----------------
@@ -71,7 +114,7 @@ _JSON_BODY_LIMIT = int(os.environ.get("MAX_JSON_KB", "256")) * 1024
 
 # 只有这些公开只读路径需要跨域: 嵌入站点会从自己域名 fetch 播放器接口
 _CORS_PATHS = ("/api/config", "/api/check-auth", "/api/playlist", "/player.js",
-               "/uploads/", "/music/", "/api/now-playing")
+               "/uploads/", "/music/", "/api/now-playing", "/api/play-event")
 
 
 @app.before_request
@@ -95,7 +138,7 @@ def add_security_headers(response):
     if path.startswith(_CORS_PATHS):
         response.headers["Access-Control-Allow-Origin"] = "*"
         response.headers["Access-Control-Allow-Methods"] = (
-            "POST, OPTIONS" if path == "/api/now-playing" else "GET, OPTIONS")
+            "POST, OPTIONS" if path in ("/api/now-playing", "/api/play-event") else "GET, OPTIONS")
         response.headers["Access-Control-Allow-Headers"] = "Content-Type"
     # 动态接口禁止 CDN/浏览器缓存: 避免白名单 403 被缓存后投毒给正常站点
     if path in ("/api/config", "/api/check-auth", "/api/playlist"):
@@ -188,6 +231,25 @@ def init_db():
         playing INTEGER DEFAULT 0,
         updated_at REAL DEFAULT 0,
         PRIMARY KEY(host, cid))""")
+    # 播放事件: 数据报表用(歌曲/歌手排行, 24h/7d/30d/全部)
+    conn.execute("""CREATE TABLE IF NOT EXISTS play_events(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host TEXT NOT NULL,
+        cid TEXT NOT NULL,
+        song_id INTEGER DEFAULT 0,
+        title TEXT DEFAULT '',
+        artist TEXT DEFAULT '',
+        ts REAL NOT NULL,
+        country TEXT DEFAULT '',
+        province TEXT DEFAULT '',
+        city TEXT DEFAULT '')""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_play_events_ts ON play_events(ts)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_play_events_song ON play_events(song_id)")
+    # 老库升级: 补上地理位置列
+    pe_cols = [r[1] for r in conn.execute("PRAGMA table_info(play_events)").fetchall()]
+    for _col in ("country", "province", "city"):
+        if _col not in pe_cols:
+            conn.execute(f"ALTER TABLE play_events ADD COLUMN {_col} TEXT DEFAULT ''")
     # 登录限频表(暴力破解防护):按 IP 或用户名记录失败次数与锁定时间
     conn.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
         key TEXT PRIMARY KEY,
@@ -466,6 +528,7 @@ _embed_seen = {}           # host -> 上次写入时间(仅本进程)
 _embed_last_cleanup = 0
 _rl_buckets = {}           # 轻量限频: key -> [窗口起点, 次数]
 _now_playing_cleanup = [0.0]
+_play_events_cleanup = [0.0]
 
 
 def _norm_host(h):
@@ -672,6 +735,58 @@ def api_now_playing():
         cur.commit()
     except Exception as e:  # noqa: BLE001
         print("[now-playing] failed:", e)
+    return ("", 204)
+
+
+@app.route("/api/play-event", methods=["POST"])
+def api_play_event():
+    """播放事件(报表用): 播放器每开始播一首上报一次; 10 秒内同人同歌去重。"""
+    blocked = _embed_domain_blocked()
+    if blocked:
+        return blocked
+    d = request.get_json(silent=True) or {}
+    host = _norm_host(d.get("host")) or _norm_host(_header_host())
+    cid = "".join(c for c in str(d.get("cid") or "")[:32] if c.isalnum())
+    if not host or not cid:
+        return jsonify({"ok": False}), 400
+    if host in _EMBED_SKIP_HOSTS:
+        return ("", 204)
+    try:
+        _ip = ipaddress.ip_address(host)
+        if _ip.is_private or _ip.is_loopback or _ip.is_link_local:
+            return ("", 204)
+    except ValueError:
+        pass
+    if _rate_limited("pe:" + _client_ip(), 120):
+        return ("", 204)
+    try:
+        sid = int(d.get("song_id") or 0)
+    except (TypeError, ValueError):
+        sid = 0
+    title = str(d.get("title") or "")[:120]
+    artist = str(d.get("artist") or "")[:120]
+    now = time.time()
+    try:
+        cur = db()
+        dup = cur.execute(
+            "SELECT 1 FROM play_events WHERE host=? AND cid=? AND song_id=? AND ts>? LIMIT 1",
+            (host, cid, sid, now - 10)).fetchone()
+        if not dup:
+            g_country, g_prov, g_city = _geo_lookup(_client_ip())
+            cur.execute(
+                "INSERT INTO play_events(host,cid,song_id,title,artist,ts,country,province,city) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                (host, cid, sid, title, artist, now, g_country, g_prov, g_city))
+            if now - _play_events_cleanup[0] > 600:
+                _play_events_cleanup[0] = now
+                cur.execute("DELETE FROM play_events WHERE ts < ?", (now - 400 * 86400,))
+                n = cur.execute("SELECT COUNT(*) FROM play_events").fetchone()[0]
+                if n > 1500000:
+                    cur.execute("DELETE FROM play_events WHERE id IN "
+                                "(SELECT id FROM play_events ORDER BY ts ASC LIMIT 200000)")
+        cur.commit()
+    except Exception as e:  # noqa: BLE001
+        print("[play-event] failed:", e)
     return ("", 204)
 
 
@@ -1211,6 +1326,95 @@ def admin_now_playing():
                  key=lambda x: (1 if x["playing"] else 0, (x["now"] or {}).get("updated", 0)),
                  reverse=True)
     return jsonify({"sites": out, "ts": int(now)})
+
+
+@app.route("/api/admin/stats")
+@login_required
+def admin_stats():
+    """数据报表: 歌曲 Top100 / 热门歌手 / 地域排行 / 播放趋势, 支持 24h、7d、30d、全部。"""
+    w = (request.args.get("window") or "24h").lower()
+    if w not in ("24h", "7d", "30d", "all"):
+        w = "24h"
+    now = time.time()
+    spans = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+    since = now - spans[w] if w in spans else 0
+    where = "WHERE ts>=?" if since else ""
+    args = (since,) if since else ()
+    cur = db()
+
+    t = cur.execute(f"SELECT COUNT(*) plays, COUNT(DISTINCT song_id) songs, "
+                    f"COUNT(DISTINCT host) hosts, COUNT(DISTINCT cid) listeners "
+                    f"FROM play_events {where}", args).fetchone()
+    totals = {"plays": t["plays"], "songs": t["songs"],
+              "hosts": t["hosts"], "listeners": t["listeners"]}
+
+    song_rows = cur.execute(
+        f"SELECT song_id, MAX(title) title, MAX(artist) artist, COUNT(*) plays, "
+        f"COUNT(DISTINCT host) hosts, MAX(ts) last_ts FROM play_events {where} "
+        f"GROUP BY song_id ORDER BY plays DESC, last_ts DESC LIMIT 100", args).fetchall()
+    songs = [{"song_id": r["song_id"], "title": r["title"] or "未知歌曲",
+              "artist": r["artist"] or "未知歌手", "plays": r["plays"],
+              "hosts": r["hosts"], "last_ts": r["last_ts"]} for r in song_rows]
+
+    artist_rows = cur.execute(
+        f"SELECT CASE WHEN TRIM(artist)='' THEN '未知歌手' ELSE artist END name, "
+        f"COUNT(*) plays, COUNT(DISTINCT song_id) songs, COUNT(DISTINCT host) hosts "
+        f"FROM play_events {where} GROUP BY name ORDER BY plays DESC LIMIT 30", args).fetchall()
+    artists = [{"name": r["name"], "plays": r["plays"], "songs": r["songs"],
+                "hosts": r["hosts"]} for r in artist_rows]
+
+    # 地域排行: 国内按省, 国外按国家
+    region_rows = cur.execute(
+        f"SELECT CASE WHEN country IN ('中国','China') AND TRIM(province)<>'' THEN province "
+        f"WHEN TRIM(country)<>'' AND country NOT IN ('中国','China') THEN country "
+        f"WHEN TRIM(province)<>'' THEN province "
+        f"ELSE '未知' END name, "
+        f"COUNT(*) plays, COUNT(DISTINCT cid) listeners, COUNT(DISTINCT host) hosts "
+        f"FROM play_events {where} GROUP BY name ORDER BY plays DESC LIMIT 20", args).fetchall()
+    regions = [{"name": r["name"], "plays": r["plays"], "listeners": r["listeners"],
+                "hosts": r["hosts"]} for r in region_rows]
+
+    # 趋势: 24h 按小时, 7d/30d 按天, all 按最近 12 个月
+    trend = []
+    if w == "24h":
+        rows = cur.execute("SELECT strftime('%Y-%m-%d %H', ts,'unixepoch','localtime') k, "
+                           "COUNT(*) c FROM play_events WHERE ts>=? GROUP BY k",
+                           (now - 86400,)).fetchall()
+        m = {r["k"]: r["c"] for r in rows}
+        base = datetime.datetime.now().replace(minute=0, second=0, microsecond=0)
+        for i in range(23, -1, -1):
+            d = base - datetime.timedelta(hours=i)
+            trend.append({"label": d.strftime("%H:00"),
+                          "plays": m.get(d.strftime("%Y-%m-%d %H"), 0)})
+    elif w in ("7d", "30d"):
+        days = 7 if w == "7d" else 30
+        rows = cur.execute("SELECT strftime('%Y-%m-%d', ts,'unixepoch','localtime') k, "
+                           "COUNT(*) c FROM play_events WHERE ts>=? GROUP BY k",
+                           (now - days * 86400,)).fetchall()
+        m = {r["k"]: r["c"] for r in rows}
+        base = datetime.date.today()
+        for i in range(days - 1, -1, -1):
+            d = base - datetime.timedelta(days=i)
+            trend.append({"label": d.strftime("%m-%d"),
+                          "plays": m.get(d.strftime("%Y-%m-%d"), 0)})
+    else:
+        rows = cur.execute("SELECT strftime('%Y-%m', ts,'unixepoch','localtime') k, "
+                           "COUNT(*) c FROM play_events GROUP BY k").fetchall()
+        m = {r["k"]: r["c"] for r in rows}
+        y, mo = datetime.date.today().year, datetime.date.today().month
+        items = []
+        for _ in range(12):
+            key = f"{y:04d}-{mo:02d}"
+            items.append({"label": key, "plays": m.get(key, 0)})
+            mo -= 1
+            if mo == 0:
+                mo, y = 12, y - 1
+        trend = list(reversed(items))
+
+    return jsonify({"window": w, "since": since, "ts": int(now),
+                    "totals": totals, "songs": songs, "artists": artists,
+                    "regions": regions, "trend": trend,
+                    "geo_enabled": bool(_geo_searchers)})
 
 
 @app.route("/api/admin/embeds/clear", methods=["POST"])
