@@ -2041,7 +2041,9 @@ function togglePlaylistsGlobal(on) {
   });
 }
 
-function ensureAllSongs() {
+function ensureAllSongs(force) {
+  // force=true 时丢弃旧缓存重新拉取：新增/删除歌曲后再打开编辑弹窗必须看到最新歌曲库
+  if (force) plSongsLoading = null;
   if (plSongsLoading) return plSongsLoading;
   plSongsLoading = fetch('/api/admin/songs?page=1&limit=100000')
     .then(r => r.json())
@@ -2062,7 +2064,8 @@ function openPlaylistEditor(p, presetHost) {
   document.getElementById('plSiteList').innerHTML =
     (plData.sites || []).map(h => `<option value="${esc(h)}">`).join('');
   document.getElementById('plModal').classList.add('show');
-  ensureAllSongs().then(() => { renderPickList(); renderPicked(); });
+  // 每次打开都强制刷新歌曲库，避免新增歌曲后仍看到旧缓存
+  ensureAllSongs(true).then(() => { renderPickList(); renderPicked(); });
 }
 
 function openPlaylistForHost(host) {
@@ -2134,6 +2137,11 @@ function togglePick(id) {
   else plPicked.push(id);
   rerenderPicks();
 }
+
+// 搜索框实时过滤（原实现漏绑 input 事件，导致输入后列表毫无反应）
+document.getElementById('plSearch').addEventListener('input', function () {
+  renderPickList();
+});
 
 document.getElementById('plAllList').addEventListener('click', function (e) {
   const item = e.target.closest('[data-pick]');
