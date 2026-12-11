@@ -256,6 +256,24 @@ def init_db():
         fails INTEGER DEFAULT 0,
         locked_until REAL DEFAULT 0,
         updated_at REAL DEFAULT 0)""")
+    # 站点歌单:与 embed_sites 观测表完全独立, 不走老表, 升级/清理互不影响
+    #  - playlists.host 为绑定域名(唯一), aliases 为逗号分隔的别名(如 www / 备用域名)
+    #  - playlist_songs 保存歌单内歌曲与排序; 未配置歌单的站点继续使用全部歌曲
+    conn.execute("""CREATE TABLE IF NOT EXISTS playlists(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host TEXT NOT NULL,
+        aliases TEXT DEFAULT '',
+        name TEXT DEFAULT '',
+        enabled INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime')))""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS playlist_songs(
+        playlist_id INTEGER NOT NULL,
+        song_id INTEGER NOT NULL,
+        sort INTEGER DEFAULT 0,
+        PRIMARY KEY(playlist_id, song_id))""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_song ON playlist_songs(song_id)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_host ON playlists(host)")
     cols = [r[1] for r in conn.execute("PRAGMA table_info(songs)").fetchall()]
     if "cover" not in cols:
         conn.execute("ALTER TABLE songs ADD COLUMN cover TEXT DEFAULT ''")
@@ -542,6 +560,68 @@ def _norm_host(h):
     return h
 
 
+def _playlist_hosts(row):
+    """一个歌单绑定的所有域名: 主域名 + 别名(逗号/换行分隔)。"""
+    out = []
+    if row["host"]:
+        out.append(row["host"].strip().lower())
+    for x in (row["aliases"] or "").replace("\n", ",").split(","):
+        x = x.strip().lower()
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+def _norm_alias_list(raw):
+    """规整别名输入, 去重并丢弃非法域名。"""
+    out = []
+    for x in str(raw or "").replace("\n", ",").split(","):
+        h = _norm_host(x)
+        if h and h not in out:
+            out.append(h)
+    return out
+
+
+def _find_site_playlist(host):
+    """按访客所在域名找启用的站点歌单; 没配就返回 None(调用方回退全部歌曲)。"""
+    host = _norm_host(host)
+    if not host:
+        return None
+    for row in db().execute(
+            "SELECT id,host,aliases,name,enabled FROM playlists WHERE enabled=1"):
+        if host in _playlist_hosts(row):
+            return row
+    return None
+
+
+def _playlist_conflict(hosts, exclude_id=None):
+    """域名是否已被别的歌单占用(含别名); 返回冲突歌单行或 None。"""
+    want = set(hosts)
+    for row in db().execute("SELECT id,host,aliases,name FROM playlists"):
+        if exclude_id and row["id"] == exclude_id:
+            continue
+        if want & set(_playlist_hosts(row)):
+            return row
+    return None
+
+
+def _clean_song_ids(raw):
+    """把前端传来的 ID 列表清洗成「存在且不重复」的整数列表, 保持顺序。"""
+    if not isinstance(raw, list):
+        return []
+    valid = {r[0] for r in db().execute("SELECT id FROM songs")}
+    out, seen = [], set()
+    for x in raw:
+        try:
+            sid = int(x)
+        except (TypeError, ValueError):
+            continue
+        if sid in valid and sid not in seen:
+            seen.add(sid)
+            out.append(sid)
+    return out
+
+
 def _rate_limited(key, limit, window=60):
     """进程内滑动窗口限频(够用即可, 4 个 worker 各自计数)。"""
     now = time.time()
@@ -678,10 +758,28 @@ def api_playlist():
     blocked = _embed_domain_blocked()
     if blocked:
         return blocked
-    rows = db().execute(
-        "SELECT id,title,artist,album,url,lrc,cover FROM songs ORDER BY sort,id"
-    ).fetchall()
-    return jsonify([dict(r) for r in rows])
+    # 来源域名: 播放器显式传 host(最可靠, 不受 Referrer-Policy 影响), 否则回退 Origin/Referer
+    host = _norm_host(request.args.get("host")) or _norm_host(_header_host())
+    pl = None
+    if get_setting("playlists_enabled", "1") == "1":
+        pl = _find_site_playlist(host)
+    if pl:
+        rows = db().execute(
+            "SELECT s.id,s.title,s.artist,s.album,s.url,s.lrc,s.cover FROM playlist_songs ps "
+            "JOIN songs s ON s.id=ps.song_id WHERE ps.playlist_id=? "
+            "ORDER BY ps.sort, s.id", (pl["id"],)).fetchall()
+    else:
+        rows = db().execute(
+            "SELECT id,title,artist,album,url,lrc,cover FROM songs ORDER BY sort,id"
+        ).fetchall()
+    songs = [dict(r) for r in rows]
+    # meta=1 给播放器返回歌单名/是否命中自定义歌单; 默认仍返回数组, 保持旧接口兼容
+    if request.args.get("meta") == "1":
+        return jsonify({"name": (pl["name"] or "") if pl else "",
+                        "custom": bool(pl),
+                        "host": host,
+                        "songs": songs})
+    return jsonify(songs)
 
 
 @app.route("/api/now-playing", methods=["POST"])
@@ -1173,6 +1271,8 @@ def admin_del_song(sid):
         p = os.path.join(UPLOAD_DIR, os.path.basename(row["url"]))
         if os.path.exists(p):
             os.remove(p)
+    # 同步清理站点歌单里的引用(只动新表, 老表不受影响)
+    db().execute("DELETE FROM playlist_songs WHERE song_id=?", (sid,))
     db().execute("DELETE FROM songs WHERE id=?", (sid,))
     db().commit()
     return jsonify({"ok": True})
@@ -1243,6 +1343,8 @@ def admin_settings():
             set_setting("autoplay", "1" if data["autoplay"] else "0")
         if "allowed_domains" in data:
             set_setting("allowed_domains", str(data["allowed_domains"])[:2000])
+        if "playlists_enabled" in data:
+            set_setting("playlists_enabled", "1" if data["playlists_enabled"] else "0")
         return jsonify({"ok": True})
     return jsonify({"site_name": get_setting("site_name", SITE_NAME),
                     "theme": get_setting("theme", "dark"),
@@ -1260,7 +1362,109 @@ def admin_settings():
                     "lrc_karaoke_speed": int(get_setting("lrc_karaoke_speed", "180") or 180),
                     "position": get_setting("position", "bl"),
                     "autoplay": get_setting("autoplay", "0") == "1",
-                    "allowed_domains": get_setting("allowed_domains", "")})
+                    "allowed_domains": get_setting("allowed_domains", ""),
+                    "playlists_enabled": get_setting("playlists_enabled", "1") == "1"})
+
+
+# ---------------- 站点歌单(后台管理) ----------------
+# 只操作 playlists / playlist_songs 两张新表, 不触碰 songs / settings / embed_sites 等老表
+
+def _playlist_conflict_msg(hosts, conflict):
+    overlap = sorted(set(hosts) & set(_playlist_hosts(conflict)))
+    name = conflict["name"] or conflict["host"]
+    return "域名 %s 已被歌单「%s」使用（含别名）" % ("、".join(overlap), name)
+
+
+@app.route("/api/admin/playlists")
+@login_required
+def admin_playlists():
+    rows = db().execute(
+        "SELECT p.*, (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlist_id=p.id) "
+        "AS song_count FROM playlists p ORDER BY p.id DESC").fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["enabled"] = bool(d["enabled"])
+        d["hosts"] = _playlist_hosts(r)
+        d["song_ids"] = [x[0] for x in db().execute(
+            "SELECT song_id FROM playlist_songs WHERE playlist_id=? ORDER BY sort, song_id",
+            (r["id"],))]
+        out.append(d)
+    sites = [x[0] for x in db().execute(
+        "SELECT host FROM embed_sites ORDER BY last_seen DESC LIMIT 300")]
+    return jsonify({"playlists": out,
+                    "sites": sites,
+                    "total_songs": db().execute("SELECT COUNT(*) FROM songs").fetchone()[0],
+                    "enabled": get_setting("playlists_enabled", "1") == "1"})
+
+
+def _playlist_payload(data, row=None):
+    """从请求体解析并校验歌单字段; 返回 (fields, error)。"""
+    host = _norm_host(data.get("host", row["host"] if row else ""))
+    if not host:
+        return None, "请填写有效域名，例如 blog.example.com"
+    aliases = _norm_alias_list(data.get("aliases", row["aliases"] if row else ""))
+    name = str(data.get("name", row["name"] if row else "") or "").strip()[:60]
+    enabled = 1 if data.get("enabled", bool(row["enabled"]) if row else True) else 0
+    return {"host": host, "aliases": ",".join(a for a in aliases if a != host),
+            "name": name, "enabled": enabled}, None
+
+
+@app.route("/api/admin/playlists", methods=["POST"])
+@login_required
+def admin_playlist_create():
+    d = request.get_json(force=True, silent=True) or {}
+    fields, err = _playlist_payload(d)
+    if err:
+        return jsonify({"error": err}), 400
+    hosts = [fields["host"]] + _norm_alias_list(fields["aliases"])
+    conflict = _playlist_conflict(hosts)
+    if conflict:
+        return jsonify({"error": _playlist_conflict_msg(hosts, conflict)}), 409
+    cur = db().execute(
+        "INSERT INTO playlists(host,aliases,name,enabled) VALUES(?,?,?,?)",
+        (fields["host"], fields["aliases"], fields["name"], fields["enabled"]))
+    pid = cur.lastrowid
+    for i, sid in enumerate(_clean_song_ids(d.get("song_ids"))):
+        db().execute("INSERT INTO playlist_songs(playlist_id,song_id,sort) VALUES(?,?,?)",
+                     (pid, sid, i))
+    db().commit()
+    return jsonify({"ok": True, "id": pid})
+
+
+@app.route("/api/admin/playlists/<int:pid>", methods=["PUT"])
+@login_required
+def admin_playlist_update(pid):
+    row = db().execute("SELECT * FROM playlists WHERE id=?", (pid,)).fetchone()
+    if not row:
+        return jsonify({"error": "歌单不存在"}), 404
+    d = request.get_json(force=True, silent=True) or {}
+    fields, err = _playlist_payload(d, row)
+    if err:
+        return jsonify({"error": err}), 400
+    hosts = [fields["host"]] + _norm_alias_list(fields["aliases"])
+    conflict = _playlist_conflict(hosts, exclude_id=pid)
+    if conflict:
+        return jsonify({"error": _playlist_conflict_msg(hosts, conflict)}), 409
+    db().execute("UPDATE playlists SET host=?,aliases=?,name=?,enabled=?,"
+                 "updated_at=datetime('now','localtime') WHERE id=?",
+                 (fields["host"], fields["aliases"], fields["name"], fields["enabled"], pid))
+    if "song_ids" in d:
+        db().execute("DELETE FROM playlist_songs WHERE playlist_id=?", (pid,))
+        for i, sid in enumerate(_clean_song_ids(d.get("song_ids"))):
+            db().execute("INSERT INTO playlist_songs(playlist_id,song_id,sort) VALUES(?,?,?)",
+                         (pid, sid, i))
+    db().commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/playlists/<int:pid>", methods=["DELETE"])
+@login_required
+def admin_playlist_delete(pid):
+    db().execute("DELETE FROM playlist_songs WHERE playlist_id=?", (pid,))
+    db().execute("DELETE FROM playlists WHERE id=?", (pid,))
+    db().commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/embeds")

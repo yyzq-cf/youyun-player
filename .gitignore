@@ -6,3 +6,4 @@ __pycache__/
 *.pyc
 data/scan_progress.json
 .env
+data/app.db.bak*

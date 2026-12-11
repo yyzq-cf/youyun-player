@@ -606,11 +606,23 @@
   }
 
   function loadPlaylist() {
-    fetch(BASE + "/api/playlist").then(function (r) { return r.json(); }).then(function (list) {
-      SONGS = list || [];
-      $("yy-tab-list").textContent = "歌单(" + SONGS.length + ")";
-      buildList("");
-      songsReady = true; attemptAuto();
-    }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });
+    // 带上所在网页的域名: 站点配了自定义歌单就只返回该歌单, 没配则返回全部歌曲
+    var host = "";
+    try { host = location.hostname || ""; } catch (e) {}
+    fetch(BASE + "/api/playlist?meta=1&host=" + encodeURIComponent(host))
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var list = Array.isArray(res) ? res : (res && res.songs);
+        SONGS = list || [];
+        var label = "歌单(" + SONGS.length + ")";
+        if (!Array.isArray(res) && res && res.custom && res.name) {
+          var nm = String(res.name).slice(0, 10);
+          label = nm + "(" + SONGS.length + ")";
+          $("yy-tab-list").setAttribute("title", res.name);
+        }
+        $("yy-tab-list").textContent = label;
+        buildList("");
+        songsReady = true; attemptAuto();
+      }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });
   }
 })();
