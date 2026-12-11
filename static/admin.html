@@ -217,6 +217,34 @@
   td.ops { white-space: nowrap; display: flex; gap: 6px; }
 
   .song-thumb { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; vertical-align: middle; margin-right: 10px; background: var(--ghost); }
+  /* ---- 试听迷你播放条 ---- */
+  .preview-btn.on { color: var(--accent) !important; border-color: var(--accent) !important; background: color-mix(in srgb, var(--accent) 12%, transparent) !important; }
+  #previewBar {
+    position: fixed; left: 50%; bottom: 20px; z-index: 9999;
+    width: min(720px, calc(100vw - 28px));
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px;
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 16px; box-shadow: 0 18px 40px -12px rgba(0,0,0,.28);
+    transform: translate(-50%, 24px); opacity: 0; pointer-events: none;
+    transition: transform .22s ease, opacity .22s ease;
+  }
+  #previewBar.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .pv-cover-wrap { width: 42px; height: 42px; border-radius: 10px; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--accent), #8b5cf6); }
+  .pv-cover { width: 100%; height: 100%; object-fit: cover; display: none; }
+  .pv-cover-ph { font-size: 19px; color: #fff; opacity: .92; }
+  body.pv-on { padding-bottom: 92px; }
+  .pv-meta { min-width: 0; width: 150px; flex: none; }
+  .pv-title { font-size: 13px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pv-artist { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .pv-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--card-border); background: var(--ghost); color: var(--fg); cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; transition: .15s; }
+  .pv-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pv-close { border: none; background: transparent; color: var(--dim); width: 28px; height: 28px; }
+  .pv-close:hover { background: var(--danger-bg); color: var(--danger); }
+  .pv-track { flex: 1; min-width: 80px; display: flex; flex-direction: column; gap: 2px; }
+  .pv-track input[type=range] { width: 100%; height: 4px; accent-color: var(--accent); cursor: pointer; margin: 4px 0 0; }
+  .pv-times { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) { .pv-meta { width: 92px; } #previewBar { gap: 8px; padding: 8px 10px; bottom: 12px; } }
   .song-title-cell { display: flex; align-items: center; }
   .song-meta { display: flex; flex-direction: column; min-width: 0; }
   .song-name { font-weight: 600; color: var(--fg); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
@@ -997,6 +1025,24 @@
 
 </div>
 
+<!-- 试听迷你播放条 -->
+<div id="previewBar" aria-hidden="true">
+  <div class="pv-cover-wrap">
+    <img id="pvCover" class="pv-cover" alt="">
+    <span id="pvCoverPh" class="pv-cover-ph">🎵</span>
+  </div>
+  <div class="pv-meta">
+    <div id="pvTitle" class="pv-title"></div>
+    <div id="pvArtist" class="pv-artist"></div>
+  </div>
+  <button id="pvToggle" class="pv-btn" title="播放 / 暂停">▶</button>
+  <div class="pv-track">
+    <input id="pvSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="试听进度">
+    <div class="pv-times"><span id="pvCur">0:00</span><span id="pvDur">0:00</span></div>
+  </div>
+  <button id="pvClose" class="pv-btn pv-close" title="关闭试听">✕</button>
+</div>
+
 <script>
 // ---- Toast 提示组件 ----
 function showToast(msg, type = 'info') {
@@ -1193,6 +1239,7 @@ function renderSongs(filter) {
       <td>${esc(s.album || '—')}</td>
       <td>${s.lrc ? '<span style="color:var(--success)">有</span>' : '<span style="color:var(--dim)">—</span>'}</td>
       <td class="ops">
+        <button class="btn ghost sm preview-btn" data-pid="${s.id}" onclick="togglePreview(${s.id})" title="试听">▶ 试听</button>
         <button class="btn ghost sm" onclick="moveSong(${s.id}, -1)">↑</button>
         <button class="btn ghost sm" onclick="moveSong(${s.id}, 1)">↓</button>
         <button class="btn ghost sm" onclick="openEditModal(${s.id})">编辑</button>
@@ -1201,6 +1248,7 @@ function renderSongs(filter) {
     </tr>`;
   });
   tb.innerHTML = h || `<tr><td colspan="5" style="text-align:center; color:var(--dim); padding:24px;">未找到歌曲数据</td></tr>`;
+  syncPreviewButtons();
 }
 
 function moveSong(id, dir) {
@@ -1223,6 +1271,7 @@ function delSong(id) {
   fetch(`/api/admin/songs/${id}`, { method: 'DELETE' })
     .then(() => {
       showToast('歌曲已删除', 'success');
+      if (pvId === id) closePreview(); // 正在试听的歌被删除时同步停止
       loadSongs();
     });
 }
@@ -2255,6 +2304,106 @@ fetch('/api/config').then(r => r.json()).then(j => {
     if (iconEl) iconEl.href = j.logo_square;
   }
 }).catch(() => { document.getElementById('verBadge').textContent = ''; });
+
+// ---- 歌曲试听（全局单实例 + 底部迷你播放条）----
+var pvId = null;
+var pvAudio = new Audio();
+pvAudio.preload = 'none';
+
+function pvFmt(t) {
+  if (!isFinite(t) || t < 0) return '0:00';
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+function syncPreviewButtons() {
+  document.querySelectorAll('[data-pid]').forEach(b => {
+    const isCur = Number(b.dataset.pid) === pvId;
+    b.textContent = (isCur && !pvAudio.paused) ? '⏸ 暂停' : '▶ 试听';
+    b.classList.toggle('on', isCur);
+  });
+}
+
+function pvFindSong(id) {
+  const hit = (songs || []).find(s => s.id === id);
+  if (hit) return hit;
+  return (typeof plAllSongs !== 'undefined' && plAllSongs) ? plAllSongs.find(s => s.id === id) : null;
+}
+
+function pvErr() {
+  showToast('试听失败：音频地址无法播放（可能已失效或格式不支持）', 'error');
+}
+
+function pvShow(s) {
+  const bar = document.getElementById('previewBar');
+  document.getElementById('pvTitle').textContent = s.title || '未知歌曲';
+  document.getElementById('pvArtist').textContent = s.artist || '未知歌手';
+  const cv = document.getElementById('pvCover');
+  const ph = document.getElementById('pvCoverPh');
+  if (s.cover) {
+    cv.onerror = function () { cv.style.display = 'none'; ph.style.display = ''; };
+    cv.src = s.cover; cv.style.display = 'block'; ph.style.display = 'none';
+  } else {
+    cv.removeAttribute('src'); cv.style.display = 'none'; ph.style.display = '';
+  }
+  bar.classList.add('show');
+  document.body.classList.add('pv-on');
+  bar.setAttribute('aria-hidden', 'false');
+}
+
+function togglePreview(id) {
+  const s = pvFindSong(id);
+  if (!s) return;
+  // 同一首歌：切换播放 / 暂停
+  if (pvId === id && pvAudio.src) {
+    if (pvAudio.paused) pvAudio.play().catch(pvErr); else pvAudio.pause();
+    return;
+  }
+  pvId = id;
+  pvShow(s);
+  pvAudio.src = s.url;
+  pvAudio.currentTime = 0;
+  document.getElementById('pvSeek').value = 0;
+  document.getElementById('pvCur').textContent = '0:00';
+  document.getElementById('pvDur').textContent = '0:00';
+  pvAudio.play().catch(pvErr);
+  syncPreviewButtons();
+}
+
+pvAudio.addEventListener('play', () => { document.getElementById('pvToggle').textContent = '⏸'; syncPreviewButtons(); });
+pvAudio.addEventListener('pause', () => { document.getElementById('pvToggle').textContent = '▶'; syncPreviewButtons(); });
+pvAudio.addEventListener('loadedmetadata', () => {
+  document.getElementById('pvDur').textContent = pvFmt(pvAudio.duration);
+});
+pvAudio.addEventListener('timeupdate', () => {
+  const d = pvAudio.duration;
+  document.getElementById('pvCur').textContent = pvFmt(pvAudio.currentTime);
+  if (isFinite(d) && d > 0) {
+    document.getElementById('pvSeek').value = Math.round(pvAudio.currentTime / d * 1000);
+  }
+});
+pvAudio.addEventListener('error', () => { if (pvAudio.src) pvErr(); });
+
+document.getElementById('pvToggle').addEventListener('click', () => {
+  if (!pvAudio.src) return;
+  if (pvAudio.paused) pvAudio.play().catch(pvErr); else pvAudio.pause();
+});
+document.getElementById('pvSeek').addEventListener('input', function () {
+  const d = pvAudio.duration;
+  if (isFinite(d) && d > 0) pvAudio.currentTime = this.value / 1000 * d;
+});
+document.getElementById('pvClose').addEventListener('click', closePreview);
+
+function closePreview() {
+  pvAudio.pause();
+  pvAudio.removeAttribute('src');
+  pvAudio.load();
+  pvId = null;
+  document.getElementById('previewBar').classList.remove('show');
+  document.getElementById('previewBar').setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('pv-on');
+  syncPreviewButtons();
+}
 </script>
 </body>
 </html>
