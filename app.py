@@ -265,6 +265,7 @@ def init_db():
         aliases TEXT DEFAULT '',
         name TEXT DEFAULT '',
         enabled INTEGER DEFAULT 1,
+        start_collapsed INTEGER DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now','localtime')),
         updated_at TEXT DEFAULT (datetime('now','localtime')))""")
     conn.execute("""CREATE TABLE IF NOT EXISTS playlist_songs(
@@ -274,6 +275,10 @@ def init_db():
         PRIMARY KEY(playlist_id, song_id))""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_song ON playlist_songs(song_id)")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_host ON playlists(host)")
+    # 老库平滑升级: 站点歌单新增「首次加载收起为图标」字段
+    pcols = [r[1] for r in conn.execute("PRAGMA table_info(playlists)").fetchall()]
+    if "start_collapsed" not in pcols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN start_collapsed INTEGER DEFAULT 0")
     cols = [r[1] for r in conn.execute("PRAGMA table_info(songs)").fetchall()]
     if "cover" not in cols:
         conn.execute("ALTER TABLE songs ADD COLUMN cover TEXT DEFAULT ''")
@@ -588,7 +593,7 @@ def _find_site_playlist(host):
     if not host:
         return None
     for row in db().execute(
-            "SELECT id,host,aliases,name,enabled FROM playlists WHERE enabled=1"):
+            "SELECT id,host,aliases,name,enabled,start_collapsed FROM playlists WHERE enabled=1"):
         if host in _playlist_hosts(row):
             return row
     return None
@@ -777,6 +782,7 @@ def api_playlist():
     if request.args.get("meta") == "1":
         return jsonify({"name": (pl["name"] or "") if pl else "",
                         "custom": bool(pl),
+                        "collapsed": bool(pl["start_collapsed"]) if pl else False,
                         "host": host,
                         "songs": songs})
     return jsonify(songs)
@@ -1406,8 +1412,9 @@ def _playlist_payload(data, row=None):
     aliases = _norm_alias_list(data.get("aliases", row["aliases"] if row else ""))
     name = str(data.get("name", row["name"] if row else "") or "").strip()[:60]
     enabled = 1 if data.get("enabled", bool(row["enabled"]) if row else True) else 0
+    start_collapsed = 1 if data.get("start_collapsed", bool(row["start_collapsed"]) if row else False) else 0
     return {"host": host, "aliases": ",".join(a for a in aliases if a != host),
-            "name": name, "enabled": enabled}, None
+            "name": name, "enabled": enabled, "start_collapsed": start_collapsed}, None
 
 
 @app.route("/api/admin/playlists", methods=["POST"])
@@ -1422,8 +1429,9 @@ def admin_playlist_create():
     if conflict:
         return jsonify({"error": _playlist_conflict_msg(hosts, conflict)}), 409
     cur = db().execute(
-        "INSERT INTO playlists(host,aliases,name,enabled) VALUES(?,?,?,?)",
-        (fields["host"], fields["aliases"], fields["name"], fields["enabled"]))
+        "INSERT INTO playlists(host,aliases,name,enabled,start_collapsed) VALUES(?,?,?,?,?)",
+        (fields["host"], fields["aliases"], fields["name"], fields["enabled"],
+         fields["start_collapsed"]))
     pid = cur.lastrowid
     for i, sid in enumerate(_clean_song_ids(d.get("song_ids"))):
         db().execute("INSERT INTO playlist_songs(playlist_id,song_id,sort) VALUES(?,?,?)",
@@ -1446,9 +1454,10 @@ def admin_playlist_update(pid):
     conflict = _playlist_conflict(hosts, exclude_id=pid)
     if conflict:
         return jsonify({"error": _playlist_conflict_msg(hosts, conflict)}), 409
-    db().execute("UPDATE playlists SET host=?,aliases=?,name=?,enabled=?,"
+    db().execute("UPDATE playlists SET host=?,aliases=?,name=?,enabled=?,start_collapsed=?,"
                  "updated_at=datetime('now','localtime') WHERE id=?",
-                 (fields["host"], fields["aliases"], fields["name"], fields["enabled"], pid))
+                 (fields["host"], fields["aliases"], fields["name"], fields["enabled"],
+                  fields["start_collapsed"], pid))
     if "song_ids" in d:
         db().execute("DELETE FROM playlist_songs WHERE playlist_id=?", (pid,))
         for i, sid in enumerate(_clean_song_ids(d.get("song_ids"))):

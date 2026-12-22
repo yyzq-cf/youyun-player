@@ -455,7 +455,11 @@
   };
   renderMode();
   $("yy-panel").onclick = function () { el.classList.toggle("open"); };
-  $("yy-hide").onclick = function () { el.style.display = "none"; tab.style.display = "flex"; };
+  function collapseToTab() {
+    el.style.display = "none";
+    tab.style.display = "flex";
+  }
+  $("yy-hide").onclick = collapseToTab;
   tab.onclick = function () { tab.style.display = "none"; el.style.display = ""; };
   $("yy-tab-list").onclick = function () { $("yy-tab-list").classList.add("act"); $("yy-tab-lrc").classList.remove("act"); $("yy-pane-list").style.display = ""; $("yy-lrc").style.display = "none"; };
   $("yy-tab-lrc").onclick = function () { $("yy-tab-lrc").classList.add("act"); $("yy-tab-list").classList.remove("act"); $("yy-pane-list").style.display = "none"; $("yy-lrc").style.display = ""; };
@@ -621,6 +625,10 @@
           $("yy-tab-list").setAttribute("title", res.name);
         }
         $("yy-tab-list").textContent = label;
+        // 站点配置了「首次加载收起为图标」时, 默认只显示右下/左下角小图标
+        if (res && !Array.isArray(res) && res.collapsed) {
+          collapseToTab();
+        }
         buildList("");
         songsReady = true; attemptAuto();
       }).catch(function () { $("yy-ar").textContent = "歌单加载失败"; });

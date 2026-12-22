@@ -541,8 +541,11 @@
           <input type="text" id="plAliases" placeholder="www.example.com, m.example.com" autocomplete="off">
         </div>
       </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; margin:14px 0 8px;">
-        <label class="checkbox-label" style="margin:0;"><input type="checkbox" id="plEnabled" checked> 启用这个歌单</label>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin:14px 0 8px; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+          <label class="checkbox-label" style="margin:0;"><input type="checkbox" id="plEnabled" checked> 启用这个歌单</label>
+          <label class="checkbox-label" style="margin:0;" title="打开该站点时播放器默认只显示小图标，点一下才展开"><input type="checkbox" id="plCollapsed"> 首次加载收起为图标</label>
+        </div>
         <span class="hint" id="plPickCount" style="margin:0;">已选 0 首</span>
       </div>
       <div class="picker">
@@ -2025,6 +2028,7 @@ function renderPlaylists() {
     const aliases = (p.aliases || '').split(',').filter(Boolean);
     const meta = [`${p.song_count || 0} 首`];
     if (aliases.length) meta.push('别名 ' + aliases.join('、'));
+    if (p.start_collapsed) meta.push('默认收起');
     if (p.updated_at) meta.push('更新于 ' + String(p.updated_at).slice(0, 16));
     return `<div class="pl-row ${p.enabled ? '' : 'off'}">
       <div class="pl-ico">🎶</div>
@@ -2108,6 +2112,7 @@ function openPlaylistEditor(p, presetHost) {
   document.getElementById('plName').value = p ? (p.name || '') : '';
   document.getElementById('plAliases').value = p ? (p.aliases || '') : '';
   document.getElementById('plEnabled').checked = p ? !!p.enabled : true;
+  document.getElementById('plCollapsed').checked = p ? !!p.start_collapsed : false;
   document.getElementById('plSearch').value = '';
   plPicked = p ? (p.song_ids || []).slice() : [];
   document.getElementById('plSiteList').innerHTML =
@@ -2236,6 +2241,7 @@ function savePlaylist() {
     name: document.getElementById('plName').value.trim(),
     aliases: document.getElementById('plAliases').value.trim(),
     enabled: document.getElementById('plEnabled').checked,
+    start_collapsed: document.getElementById('plCollapsed').checked,
     song_ids: plPicked
   };
   const btn = document.getElementById('plSaveBtn');
